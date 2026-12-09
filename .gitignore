@@ -1,19 +1,12 @@
-# 演示截图与无头浏览器临时目录（体积巨大，不入库）
-_shots/
-
-# 工作区内部数据
-.workbuddy/
-
-# 打包产物
-*.zip
-
-# 系统与编辑器
-Thumbs.db
-desktop.ini
+node_modules/
+dist/
+release/
+tmp/
+coverage/
+.vite/
+.env
+.env.*
+!.env.example
+*.log
 .DS_Store
-.vscode/
-.idea/
-
-# Python
-__pycache__/
-*.pyc
+Thumbs.db

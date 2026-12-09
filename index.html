@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e9eee9" />
+    <title>好房子 · 三维可视化系统</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">⌂</span>
+          <div><strong>好房子</strong><small>三维可视化系统 · 课程演示</small></div>
+        </div>
+        <div class="top-actions">
+          <span id="fps" class="fps">加载中</span>
+          <button id="view-all" class="text-button" type="button">总览视角</button>
+          <button id="roof-toggle" class="text-button" type="button" aria-pressed="false">
+            显示屋顶
+          </button>
+          <button id="reset-all" class="reset-button" type="button">重置演示</button>
+        </div>
+      </header>
+      <div class="workspace">
+        <aside class="nav-panel">
+          <div class="eyebrow">演示目录</div>
+          <p class="nav-intro">选择一项，操作右侧控件，观察房屋中的变化。</p>
+          <nav id="feature-nav" aria-label="功能分类">
+            <button type="button" data-feature="overview" class="nav-item active">
+              <span class="nav-number">00</span
+              ><span><strong>房屋总览</strong><small>场景与对象信息</small></span>
+            </button>
+            <button type="button" data-feature="safety" class="nav-item">
+              <span class="nav-number">01</span
+              ><span><strong>安全耐久</strong><small>燃气泄漏与联动</small></span>
+            </button>
+            <button type="button" data-feature="comfort" class="nav-item">
+              <span class="nav-number">02</span
+              ><span><strong>健康舒适</strong><small>日照与自然通风</small></span>
+            </button>
+            <button type="button" data-feature="green" class="nav-item">
+              <span class="nav-number">03</span
+              ><span><strong>绿色低碳</strong><small>光伏发电与能源流</small></span>
+            </button>
+            <button type="button" data-feature="smart" class="nav-item">
+              <span class="nav-number">04</span
+              ><span><strong>智慧便捷</strong><small>生活场景模式</small></span>
+            </button>
+          </nav>
+          <div class="nav-tip">
+            <strong>操作提示</strong><span>拖动旋转 · 滚轮缩放 · 点击物体查看信息</span>
+          </div>
+        </aside>
+        <main class="stage" aria-label="三维住宅场景">
+          <div id="scene" class="scene"></div>
+          <div class="stage-tag">
+            <span class="live-dot"></span><span id="stage-label">住宅全景</span>
+          </div>
+          <div id="scene-hint" class="scene-hint">拖动场景以观察住宅布局</div>
+          <div class="compass" aria-hidden="true">N<span>↑</span></div>
+        </main>
+        <aside class="detail-panel">
+          <div class="eyebrow">实时信息</div>
+          <div id="panel-content"></div>
+          <div class="selection-card">
+            <span class="selection-label">当前选中</span
+            ><strong id="selected-name">点击房屋中的物体</strong>
+            <p id="selected-description">点击家具、设备或房间，可查看其作用与状态。</p>
+          </div>
+        </aside>
+      </div>
+      <footer class="footer">
+        <span>好房子 · 安全 / 舒适 / 绿色 / 智慧</span
+        ><span>教学演示数据 · 非建筑工程计算结果</span>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
