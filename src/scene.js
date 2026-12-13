@@ -2,20 +2,110 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 
-const C = {
-  lawn: 0xc8d9bf,
-  ground: 0xe6e9dd,
-  wall: 0xf0eee5,
-  trim: 0xd2d7c8,
-  wood: 0xb48c69,
-  darkWood: 0x806b57,
-  sofa: 0x789887,
-  blue: 0x7ca4ac,
-  sage: 0xa6b9a0,
-  white: 0xf9f7ed,
-  roof: 0x707f73,
-  red: 0xc9564a,
-};
+import { modelKit, FLOOR, walnut } from './modelKit.js';
+import { buildHouse } from './house.js';
+import { furnish } from './furniture.js';
+
+// Small, deterministic textures keep the scene self-contained for the offline build.
+function surfaceCanvas(kind) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const colors = {
+    plaster: '#e9e5d9',
+    oak: '#ba906d',
+    floor: '#d6b697',
+    tile: '#d4ddda',
+    paving: '#c8c5b9',
+    grass: '#a8bc92',
+    roof: '#708378',
+  };
+  ctx.fillStyle = colors[kind];
+  ctx.fillRect(0, 0, 256, 256);
+
+  if (kind === 'floor' || kind === 'oak') {
+    const rows = kind === 'floor' ? 4 : 6;
+    for (let row = 0; row < rows; row++) {
+      const h = 256 / rows;
+      ctx.fillStyle = row % 2 ? 'rgba(76, 48, 25, 0.08)' : 'rgba(255, 239, 205, 0.09)';
+      ctx.fillRect(0, row * h + 2, 256, h - 4);
+      ctx.strokeStyle = 'rgba(74, 51, 33, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, row * h);
+      ctx.lineTo(256, row * h);
+      ctx.moveTo(row % 2 ? 85 : 185, row * h);
+      ctx.lineTo(row % 2 ? 85 : 185, (row + 1) * h);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 35; i++) {
+      const y = (i * 79) % 256;
+      ctx.strokeStyle = 'rgba(78, 49, 27, 0.10)';
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.bezierCurveTo(70, y + 3, 140, y - 3, 256, y + 2);
+      ctx.stroke();
+    }
+  } else if (kind === 'tile' || kind === 'paving' || kind === 'roof') {
+    const size = kind === 'roof' ? 64 : 128;
+    ctx.strokeStyle = kind === 'roof' ? 'rgba(28, 46, 39, 0.35)' : 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = kind === 'roof' ? 3 : 5;
+    for (let at = 0; at <= 256; at += size) {
+      ctx.beginPath();
+      ctx.moveTo(at, 0);
+      ctx.lineTo(at, 256);
+      ctx.moveTo(0, at);
+      ctx.lineTo(256, at);
+      ctx.stroke();
+    }
+  }
+
+  // A fixed sequence gives subtle surface variation without random changes on reload.
+  let seed = 13579;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const count = kind === 'grass' ? 2100 : 650;
+  for (let i = 0; i < count; i++) {
+    const x = random() * 256;
+    const y = random() * 256;
+    ctx.fillStyle = random() > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(41,48,37,0.07)';
+    ctx.fillRect(x, y, kind === 'grass' ? 2 : 1, kind === 'grass' ? 4 : 1);
+  }
+  return canvas;
+}
+
+function skybox() {
+  const side = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createLinearGradient(0, 0, 0, 256);
+    gradient.addColorStop(0, '#b7d2df');
+    gradient.addColorStop(0.52, '#dce9e6');
+    gradient.addColorStop(1, '#eff0e3');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 256, 256);
+    return canvas;
+  };
+  const cap = (color) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 16;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 16, 16);
+    return canvas;
+  };
+  const texture = new THREE.CubeTexture([
+    side(),
+    side(),
+    cap('#b7d2df'),
+    cap('#eff0e3'),
+    side(),
+    side(),
+  ]);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 export class HouseScene {
   constructor(container, { onSelect, onFps } = {}) {
@@ -23,27 +113,27 @@ export class HouseScene {
     this.onSelect = onSelect;
     this.onFps = onFps;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xe5ece4);
-    this.scene.fog = new THREE.Fog(0xe5ece4, 25, 55);
+    this.scene.background = skybox();
+    this.scene.fog = new THREE.Fog(0xe4ece6, 30, 65);
     this.camera = new THREE.PerspectiveCamera(44, 1, 0.1, 100);
-    this.camera.position.set(15, 13, 17);
+    this.camera.position.set(6, 14, 14);
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.04;
     container.appendChild(this.renderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 0.25, 0);
     this.controls.enableDamping = true;
-    this.controls.minDistance = 9;
+    this.controls.minDistance = 3.5;
     this.controls.maxDistance = 34;
     this.controls.maxPolarAngle = Math.PI / 2.15;
     this.controls.update();
@@ -58,10 +148,13 @@ export class HouseScene {
     this.selectables = [];
     this.energyDots = [];
     this.airDots = [];
+    this.textures = new Map();
 
     this.makeEnvironment();
-    this.makeHouse();
-    this.makeFurniture();
+    const kit = modelKit(this);
+    buildHouse(this, kit);
+    furnish(kit);
+    kit.finish();
     this.makeResident();
     this.makeDevices();
     this.makeEffects();
@@ -81,6 +174,18 @@ export class HouseScene {
 
   mat(color, opts = {}) {
     return new THREE.MeshStandardMaterial({ color, roughness: 0.82, ...opts });
+  }
+  surface(kind, repeatX = 1, repeatY = 1) {
+    const key = `${kind}:${repeatX}:${repeatY}`;
+    if (!this.textures.has(key)) {
+      const texture = new THREE.CanvasTexture(surfaceCanvas(kind));
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(repeatX, repeatY);
+      texture.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+      this.textures.set(key, texture);
+    }
+    return this.textures.get(key);
   }
   box(w, h, d, color, x, y, z, opts = {}) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.mat(color, opts));
@@ -110,17 +215,13 @@ export class HouseScene {
     this.selectables.push(object);
     return object;
   }
-  wall(w, d, x, z, height = 1.3) {
-    return this.box(w, height, d, C.wall, x, height / 2 + 0.12, z);
-  }
-
   makeEnvironment() {
-    const ambient = new THREE.HemisphereLight(0xffffff, 0x9daf91, 1.8);
+    const ambient = new THREE.HemisphereLight(0xf4f9ff, 0x9daf91, 1.1);
     this.scene.add(ambient);
     this.ambient = ambient;
-    const sun = new THREE.DirectionalLight(0xfff4d9, 2.7);
+    const sun = new THREE.DirectionalLight(0xffefd4, 2.0);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1536, 1536);
     sun.shadow.camera.left = -18;
     sun.shadow.camera.right = 18;
     sun.shadow.camera.top = 18;
@@ -128,9 +229,15 @@ export class HouseScene {
     sun.shadow.normalBias = 0.035;
     this.scene.add(sun);
     this.sun = sun;
-    this.box(31, 0.16, 27, C.lawn, 0, -0.16, 0);
-    this.box(16, 0.12, 13, 0xe5dfd0, 0, -0.03, 0);
-    this.box(2.2, 0.025, 5.1, 0xbdbda9, 0, -0.05, 8.5);
+    this.box(140, 0.16, 140, 0xffffff, 0, -0.16, 0, {
+      map: this.surface('grass', 50, 50),
+    });
+    this.box(16, 0.12, 13, 0xffffff, 0, -0.03, 0, {
+      map: this.surface('paving', 8, 6.5),
+    });
+    this.box(2.2, 0.025, 5.1, 0xffffff, 0, -0.05, 8.5, {
+      map: this.surface('paving', 1, 3),
+    });
     for (const [x, z, scale] of [
       [-10, -7, 1],
       [-10, 5, 0.82],
@@ -139,153 +246,16 @@ export class HouseScene {
       [-7, 9, 0.75],
     ]) {
       this.cylinder(0.12 * scale, 0.18 * scale, 1.2 * scale, 0x8c7655, x, 0.55 * scale, z);
-      this.sphere(0.72 * scale, 0x7ca67a, x, 1.4 * scale, z);
-      this.sphere(0.51 * scale, 0x92ba85, x - 0.3 * scale, 1.6 * scale, z + 0.12 * scale);
+      for (const [dx, dy, dz, radius] of [
+        [0, 1.4, 0, 0.6],
+        [-0.35, 1.52, 0.1, 0.43],
+        [0.32, 1.56, -0.12, 0.45],
+        [0.03, 1.85, 0.05, 0.35],
+      ])
+        this.sphere(radius * scale, 0x779a72, x + dx * scale, dy * scale, z + dz * scale);
     }
     this.box(1.5, 0.24, 0.8, 0x899b7c, -8, 0.08, 1.8);
     this.box(0.95, 0.18, 0.6, 0x9db58c, 8, 0.05, -2.1);
-  }
-
-  makeHouse() {
-    this.tag(
-      this.box(12, 0.22, 9, 0xd5cbb7, 0, 0.1, 0),
-      '住宅主体',
-      '约 12 × 9 米的示意户型，包含主要生活空间和设备系统。',
-    );
-    const floors = [
-      { name: '卧室', x: -3.55, z: -2.15, w: 4.65, d: 4.35, color: 0xdccfbb },
-      { name: '客厅', x: -1.8, z: 2.25, w: 8.15, d: 4.25, color: 0xd7d1bd },
-      { name: '厨房', x: 3.85, z: -2.15, w: 4.0, d: 4.35, color: 0xd9ddd3 },
-      { name: '卫生间', x: 3.85, z: 2.25, w: 4.0, d: 4.25, color: 0xcbdad8 },
-    ];
-    for (const room of floors)
-      this.tag(
-        this.box(room.w, 0.045, room.d, room.color, room.x, 0.235, room.z),
-        room.name,
-        `${room.name}的地面与家具布置。点击设施可查看具体用途。`,
-      );
-    this.wall(12, 0.16, 0, -4.5, 1.7);
-    this.wall(4.8, 0.16, -3.6, 4.5, 0.74);
-    this.wall(4.8, 0.16, 3.6, 4.5, 0.74);
-    this.wall(0.16, 9, -6, 0, 1.35);
-    this.wall(0.16, 9, 6, 0, 1.35);
-    this.wall(5, 0.14, -3.5, 0.1, 0.92);
-    this.wall(4.1, 0.14, 3.95, 0.1, 0.92);
-    this.wall(0.14, 4.0, 1.85, -2.45, 0.92);
-    this.wall(0.14, 3.2, 1.85, 2.9, 0.92);
-    this.tag(
-      this.box(1.5, 1.25, 0.06, 0x86b2b7, -3.7, 1.42, -4.42, {
-        transparent: true,
-        opacity: 0.62,
-        metalness: 0.1,
-      }),
-      '卧室窗户',
-      '自然采光入口；改变时间可观察光照方向。',
-    );
-    this.kitchenWindow = this.tag(
-      this.box(1.6, 1.25, 0.06, 0x86b2b7, 3.8, 1.42, -4.42, { transparent: true, opacity: 0.62 }),
-      '厨房窗户',
-      '燃气报警联动时会自动开启通风。',
-      () => (this.gasActive ? '联动开启' : '正常'),
-    );
-    this.livingWindow = this.tag(
-      this.box(1.6, 0.82, 0.06, 0x86b2b7, -3.6, 0.96, 4.43, { transparent: true, opacity: 0.62 }),
-      '客厅窗户',
-      '自然采光与通风入口。',
-      () => (this.airflowOpen ? '开启通风' : '关闭'),
-    );
-    this.roof = new THREE.Group();
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(12.5, 0.21, 9.5),
-      this.mat(0x596b60, { transparent: true, opacity: 0.84, metalness: 0.08 }),
-    );
-    roof.position.y = 2.72;
-    roof.castShadow = false;
-    this.roof.add(roof);
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(12.7, 0.08, 9.7), this.mat(0xb6c3b5));
-    rim.position.y = 2.63;
-    this.roof.add(rim);
-    this.scene.add(this.roof);
-    this.tag(this.box(1.28, 0.08, 0.55, 0x8b7155, 0, 0.33, 4.66), '入户门槛', '住宅主要出入口。');
-  }
-
-  makeFurniture() {
-    // Living room: sofa, table, shelf, dining table, chairs, floor lamp.
-    this.tag(
-      this.box(2.5, 0.44, 1.0, C.sofa, -3.3, 0.5, 2.1),
-      '客厅沙发',
-      '家庭休闲区域，围绕茶几布置。',
-    );
-    this.box(2.5, 0.62, 0.18, C.sofa, -3.3, 0.88, 1.6);
-    this.box(0.22, 0.55, 1, C.sofa, -4.55, 0.76, 2.1);
-    this.box(0.22, 0.55, 1, C.sofa, -2.05, 0.76, 2.1);
-    this.tag(
-      this.box(1.25, 0.12, 0.68, C.wood, -3.25, 0.59, 3.38),
-      '茶几',
-      '与沙发形成日常活动空间。',
-    );
-    for (const x of [-3.75, -2.75]) this.box(0.09, 0.46, 0.09, C.darkWood, x, 0.34, 3.38);
-    this.tag(this.box(0.26, 1.3, 1.5, 0x739385, -5.25, 0.92, 3.2), '收纳柜', '客厅收纳设施。');
-    this.tag(
-      this.box(1.8, 0.11, 0.82, C.wood, 0.2, 0.74, 2.55),
-      '餐桌',
-      '靠近厨房布置，方便家庭用餐。',
-    );
-    for (const x of [-0.46, 0.86])
-      for (const z of [2.18, 2.92]) this.box(0.1, 0.68, 0.1, C.darkWood, x, 0.39, z);
-    this.cylinder(0.16, 0.17, 1.15, 0x677865, -0.55, 0.68, 3.72);
-    this.sphere(0.27, 0xf5e7bb, -0.55, 1.32, 3.72, { emissive: 0x6d5824, emissiveIntensity: 0.3 });
-
-    // Bedroom.
-    this.tag(
-      this.box(2.35, 0.32, 1.75, C.white, -3.95, 0.47, -2.1),
-      '双人床',
-      '卧室家具展示，留有通行空间。',
-    );
-    this.box(2.45, 0.68, 0.18, C.darkWood, -3.95, 0.73, -3.05);
-    for (const x of [-4.48, -3.45]) this.box(0.68, 0.08, 0.48, 0xe8e4d7, x, 0.68, -2.53);
-    this.box(0.75, 0.9, 0.45, C.wood, -1.68, 0.7, -3.48);
-    this.tag(
-      this.box(0.5, 0.63, 0.5, 0x9baf9b, -5.3, 0.55, -3.65),
-      '床头柜',
-      '可放置夜间照明及随身物品。',
-    );
-
-    // Kitchen.
-    this.tag(
-      this.box(3.35, 0.78, 0.7, 0x9cae9f, 3.87, 0.64, -3.87),
-      '厨房操作台',
-      '燃气泄漏演示区域，包含灶台与燃气阀。',
-    );
-    this.box(3.35, 0.08, 0.78, 0xe7e7db, 3.87, 1.07, -3.87);
-    for (const x of [3.35, 4.2]) {
-      this.cylinder(0.21, 0.21, 0.03, 0x4a5551, x, 1.13, -3.83);
-      this.cylinder(0.12, 0.12, 0.02, 0x242c29, x, 1.16, -3.83);
-    }
-    this.tag(this.box(0.84, 1.73, 0.75, 0xe9efea, 5.25, 1.04, -1.26), '冰箱', '厨房冷藏设备。');
-    this.box(0.96, 0.06, 0.84, 0xb1bcb1, 5.25, 1.94, -1.26);
-    this.tag(
-      this.box(0.77, 0.84, 0.71, 0xa7b5aa, 2.38, 0.67, -1.3),
-      '洗碗柜',
-      '厨房收纳与清洁设备。',
-    );
-
-    // Bathroom and exterior greenery.
-    this.tag(
-      this.box(1.25, 0.3, 0.7, C.white, 4.55, 0.42, 3.43),
-      '浴缸',
-      '卫生间设备，保持充足通行空间。',
-    );
-    this.tag(
-      this.cylinder(0.38, 0.35, 0.54, C.white, 2.86, 0.48, 3.25),
-      '坐便器',
-      '卫生间基本设施。',
-    );
-    this.tag(this.box(0.9, 0.14, 0.52, C.white, 3.55, 0.77, 0.74), '洗手台', '日常清洁设施。');
-    this.cylinder(0.11, 0.12, 0.5, 0x8eae80, -7.5, 0.15, -1.7);
-    this.sphere(0.37, 0x70996e, -7.5, 0.56, -1.7);
-    this.cylinder(0.11, 0.12, 0.5, 0x8eae80, 7.5, 0.15, 3.7);
-    this.sphere(0.37, 0x70996e, 7.5, 0.56, 3.7);
   }
 
   makeResident() {
@@ -322,7 +292,7 @@ export class HouseScene {
       leg.rotation.z = side * 0.025;
       mesh(new THREE.BoxGeometry(0.18, 0.1, 0.28), 0x514b41, side * 0.11, 0.09, 0.08);
     }
-    person.position.set(1.05, 0.23, 3.68);
+    person.position.set(0.8, FLOOR - 0.04, 2.38);
     person.rotation.y = -0.25;
     this.scene.add(person);
     this.tag(
@@ -334,14 +304,15 @@ export class HouseScene {
 
   makeDevices() {
     this.valve = this.tag(
-      this.cylinder(0.17, 0.17, 0.14, 0x4c9c63, 2.5, 1.05, -3.88),
+      this.cylinder(0.105, 0.105, 0.14, 0x4c9c63, 2.5, 1.39, -4.17),
       '燃气阀门',
       '检测到燃气泄漏后自动关闭。',
       () => (this.gasActive ? '已自动关闭' : '正常开启'),
     );
     this.valve.rotation.z = Math.PI / 2;
+    this.cylinder(0.03, 0.03, 0.13, walnut, 2.5, 1.225, -4.17);
     this.alarm = this.tag(
-      this.sphere(0.18, 0xd0e4d0, 4.7, 1.48, -3.97, {
+      this.sphere(0.18, 0xd0e4d0, 5.05, 1.7, -4.25, {
         emissive: 0x134c1e,
         emissiveIntensity: 0.25,
       }),
@@ -361,20 +332,25 @@ export class HouseScene {
     this.kitchenLight.position.set(3.6, 2.15, -2.1);
     this.scene.add(this.kitchenLight);
     this.livingLight = new THREE.PointLight(0xffe8b2, 0, 7, 2);
-    this.livingLight.position.set(-2, 2.15, 2.1);
+    this.livingLight.position.set(-1.46, 1.78, 1.14);
     this.scene.add(this.livingLight);
     this.bedroomLight = new THREE.PointLight(0xffebc4, 0, 5, 2);
-    this.bedroomLight.position.set(-3.9, 2.15, -1.8);
+    this.bedroomLight.position.set(-5.12, 1.22, -3.56);
     this.scene.add(this.bedroomLight);
+    this.cylinder(0.19, 0.21, 0.05, walnut, -1.46, 0.285, 1.14);
+    this.cylinder(0.02, 0.02, 1.35, walnut, -1.46, 0.985, 1.14);
     this.lightFixtures = [
       this.tag(
-        this.sphere(0.16, 0xf9ecd1, -2, 2.05, 2.1, { emissive: 0xe8b958, emissiveIntensity: 0.5 }),
+        this.sphere(0.185, 0xf9ecd1, -1.46, 1.78, 1.14, {
+          emissive: 0xe8b958,
+          emissiveIntensity: 0.5,
+        }),
         '客厅智能灯',
         '随生活场景模式改变亮度。',
         () => (this.smartMode === 'away' ? '关闭' : '开启'),
       ),
       this.tag(
-        this.sphere(0.14, 0xf9ecd1, -3.9, 2.05, -1.8, {
+        this.sphere(0.082, 0xf9ecd1, -5.12, 1.22, -3.56, {
           emissive: 0xe8b958,
           emissiveIntensity: 0.5,
         }),
@@ -384,7 +360,7 @@ export class HouseScene {
       ),
     ];
     this.curtain = this.tag(
-      this.box(1.62, 1.18, 0.09, 0xc7a98b, -3.7, 1.45, -4.24),
+      this.box(2.02, 1.57, 0.08, 0xb57951, -3.7, 1.83, -4.29),
       '智能窗帘',
       '回家、离家和观影模式会改变其开合。',
       () => (this.curtainClosed ? '关闭' : '开启'),
@@ -444,11 +420,13 @@ export class HouseScene {
       this.energyDots.push(dot);
     }
     this.airCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-3.5, 1.15, 4.8),
-      new THREE.Vector3(-3.0, 1.3, 2.8),
+      new THREE.Vector3(-6.55, 1.5, 3.82),
+      new THREE.Vector3(-6, 1.5, 3.27),
+      new THREE.Vector3(-3.4, 1.4, 2.26),
       new THREE.Vector3(-0.8, 1.35, 1.5),
-      new THREE.Vector3(2.0, 1.3, 0.65),
-      new THREE.Vector3(3.8, 1.35, -4.7),
+      new THREE.Vector3(1.46, 1.38, -0.56),
+      new THREE.Vector3(2.26, 1.43, -0.66),
+      new THREE.Vector3(3.8, 1.66, -5.04),
     ]);
     for (let i = 0; i < 13; i++) {
       const dot = this.sphere(0.055, 0x5dbac5, 0, 0, 0, {
@@ -467,38 +445,45 @@ export class HouseScene {
       const chair = await new OBJLoader().loadAsync('/models/chair.obj');
       chair.traverse((child) => {
         if (!child.isMesh) return;
-        child.material = this.mat(C.darkWood);
+        child.material = this.mat(walnut, { side: THREE.DoubleSide });
         child.castShadow = true;
         child.receiveShadow = true;
       });
-      chair.position.set(0.55, 0.24, 3.6);
-      chair.scale.setScalar(0.8);
-      this.scene.add(chair);
-      this.tag(chair, '餐椅（OBJ 模型）', '从 OBJ 文件导入的独立家具模型。');
+      chair.scale.setScalar(0.83);
+      for (const side of [-1, 1])
+        for (const z of [-3, -2.16]) {
+          const seat = chair.clone();
+          seat.position.set(0.25 + side * 0.72, FLOOR, z);
+          seat.rotation.y = (-side * Math.PI) / 2;
+          this.scene.add(seat);
+          this.tag(seat, '餐椅（OBJ 模型）', '从 OBJ 文件导入的独立家具模型。');
+        }
     } catch (error) {
       console.warn('OBJ 椅子加载失败：', error);
     }
   }
 
   setRoofVisible(visible) {
+    if (this.roofVisible === visible) return;
     this.roof.visible = visible;
     this.roofVisible = visible;
+    if (this.resizeObserver) this.focus(this.feature ?? 'overview');
   }
   setSunHour(hour) {
     this.hour = hour;
     const t = Math.max(0, Math.min(1, (hour - 6) / 12));
     const elevation = Math.max(0.15, Math.sin(t * Math.PI));
     this.sun.position.set((t - 0.5) * 24, 4 + elevation * 14, 8 - elevation * 10);
-    this.sun.intensity = 0.55 + elevation * 2.3;
-    this.ambient.intensity = 0.9 + elevation * 0.9;
+    this.sun.intensity = 0.65 + elevation * 1.55;
+    this.ambient.intensity = 0.62 + elevation * 0.48;
   }
   setGasLeak(active) {
     this.gasActive = active;
     this.gasCloud.visible = active;
-    this.alarm.material.color.setHex(active ? C.red : 0xd0e4d0);
+    this.alarm.material.color.setHex(active ? 0xc9564a : 0xd0e4d0);
     this.alarm.material.emissive.setHex(active ? 0xff2f17 : 0x134c1e);
     this.alarm.material.emissiveIntensity = active ? 1.25 : 0.25;
-    this.valve.material.color.setHex(active ? C.red : 0x4c9c63);
+    this.valve.material.color.setHex(active ? 0xc9564a : 0x4c9c63);
   }
   setAirflow(open) {
     this.airflowOpen = open;
@@ -522,14 +507,19 @@ export class HouseScene {
     this.kitchenLight.intensity = mode === 'home' ? 0.65 : 0;
     this.curtainClosed = curtainClosed;
     this.curtain.scale.x = curtainClosed ? 1 : 0.32;
-    this.curtain.position.x = curtainClosed ? -3.7 : -4.22;
+    this.curtain.position.x = curtainClosed ? -3.7 : -4.39;
     for (const [index, fixture] of this.lightFixtures.entries())
       fixture.material.emissiveIntensity = (index === 0 ? living : bedroom) * 0.75;
   }
   focus(feature) {
+    this.feature = feature;
     const views = {
+      exterior: [
+        [9, 7.1, 19],
+        [0, 1.55, 0],
+      ],
       overview: [
-        [15, 13, 17],
+        [6, 14, 14],
         [0, 0.25, 0],
       ],
       safety: [
@@ -549,7 +539,7 @@ export class HouseScene {
         [-1, 0.35, 1],
       ],
     };
-    const [position, target] = views[feature] ?? views.overview;
+    const [position, target] = views[this.roofVisible ? 'exterior' : feature] ?? views.overview;
     this.camera.position.set(...position);
     this.controls.target.set(...target);
     this.controls.update();
@@ -562,6 +552,11 @@ export class HouseScene {
     const hits = this.raycaster.intersectObjects(this.selectables, true);
     for (const hit of hits) {
       let object = hit.object;
+      let hidden = false;
+      object.traverseAncestors((parent) => {
+        if (!parent.visible) hidden = true;
+      });
+      if (hidden) continue;
       while (object && !object.userData.info) object = object.parent;
       if (object?.userData.info) {
         const info = object.userData.info;
@@ -579,6 +574,10 @@ export class HouseScene {
       height = this.container.clientHeight;
     if (!width || !height) return;
     this.camera.aspect = width / height;
+    this.camera.fov = THREE.MathUtils.radToDeg(
+      2 *
+        Math.atan(Math.tan(THREE.MathUtils.degToRad(22)) * Math.max(1, 1.08 / this.camera.aspect)),
+    );
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
   }

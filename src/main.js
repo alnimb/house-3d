@@ -66,7 +66,7 @@ function panelHtml() {
     <h1 class="panel-title">一栋会回应的家</h1>
     <p class="panel-lead">以住宅空间为载体，展示安全、舒适、绿色、智慧四类居住体验。选择左侧功能，独立触发每个演示。</p>
     <div class="section-label">场景概览</div>
-    <div class="metric-grid">${metric('室内空间', '4', '个主要区域')}${metric('交互演示', '4', '类功能')}${metric('当前时间', `${state.hour}:00`)}${metric('太阳能', solarPower().toFixed(1), 'kW')}</div>
+    <div class="metric-grid">${metric('室内空间', '5', '个主要区域')}${metric('交互演示', '4', '类功能')}${metric('当前时间', `${state.hour}:00`)}${metric('太阳能', solarPower().toFixed(1), 'kW')}</div>
     <div class="section-label">推荐演示顺序</div>
     <ul class="status-list">${status('01 安全', '报警与自动关阀')}${status('02 舒适', '日照与气流')}${status('03 绿色', '光伏与电能流')}${status('04 智慧', '场景联动')}</ul>
     <p class="info-note">三维场景为课程示意模型。数值采用可重复的简化模拟，用于解释交互关系。</p>`;
@@ -119,6 +119,10 @@ function renderPanel() {
 }
 function setFeature(feature) {
   state.feature = feature;
+  if (feature !== 'overview' && state.roofVisible) {
+    state.roofVisible = false;
+    applyState();
+  }
   document.querySelector('.detail-panel').scrollTop = 0;
   document
     .querySelectorAll('.nav-item')

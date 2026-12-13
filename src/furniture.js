@@ -1,0 +1,204 @@
+import * as THREE from 'three';
+import { walnut, charcoal, brass, ivory } from './modelKit.js';
+
+export function furnish(kit) {
+  const { item, box, round, oval, oak, ceramic, glass } = kit;
+  const sage = 0x59887c,
+    linen = 0xefe3cb,
+    rust = 0xc06d48;
+  function plant(g, x, y, z, s) {
+    round(g, 0xcb8060, 0.19 * s, 0.4 * s, x, y + 0.2 * s, z, 0.25 * s);
+    round(g, 0x584335, 0.22 * s, 0.02 * s, x, y + 0.4 * s, z);
+    for (let i = 0; i < 8; i++) {
+      const a = i * 2.4;
+      const leaf = oval(
+        g,
+        i % 2 ? 0x538165 : 0x30644b,
+        0.115 * s,
+        (0.32 + 0.055 * (i % 4)) * s,
+        0.058 * s,
+        x + 0.16 * s * Math.cos(a),
+        y + 0.64 * s,
+        z + 0.16 * s * Math.sin(a),
+      );
+      leaf.rotation.set(0, -a, -0.56, 'YXZ');
+    }
+  }
+  function cabinet(g, x, z, w, h, d, count, color) {
+    box(g, charcoal, w - 0.1, 0.09, d - 0.12, x, 0.045, z);
+    box(g, walnut, w, h - 0.09, d - 0.03, x, (h + 0.09) / 2, z - 0.015, 0.018);
+    for (let i = 0; i < count; i++) {
+      const cx = x + w * ((i + 0.5) / count - 0.5);
+      box(
+        g,
+        color,
+        w / count - 0.012,
+        h - 0.11,
+        0.03,
+        cx,
+        (h + 0.09) / 2,
+        z + d / 2 - 0.015,
+        0.009,
+      );
+      box(g, brass, 0.14, 0.019, 0.03, cx, h - 0.09, z + d / 2 + 0.015);
+    }
+  }
+  const rug = item('客厅地毯', '织物地毯划分客厅休闲区域。', -3.28, 2.4);
+  box(rug, 0x92614a, 3.28, 0.012, 2.35, 0, 0.006, 0);
+  box(rug, linen, 3.21, 0.006, 2.28, 0, 0.015, 0);
+  for (const i of [-1, 1]) {
+    box(rug, rust, 0.033, 0.003, 2.28, i * 1.5, 0.019, 0);
+    for (let j = -4; j <= 4; j++)
+      box(rug, 0xc49b74, 0.11, 0.003, 0.11, i * 1.37, 0.019, j * 0.24).rotation.y = 0.785;
+  }
+  const sofa = item('客厅沙发', '三人布艺沙发，配可拆坐垫与靠枕。', -3.28, 0.82);
+  for (const x of [-1.28, 1.28])
+    for (const z of [-0.34, 0.34]) round(sofa, walnut, 0.047, 0.14, x, 0.07, z);
+  box(sofa, 0x365c53, 2.96, 0.18, 1, 0, 0.23, 0, 0.064);
+  box(sofa, sage, 2.94, 0.65, 0.2, 0, 0.57, -0.4, 0.075);
+  for (const x of [-0.86, 0, 0.86]) {
+    box(sofa, 0x74a293, 0.85, 0.19, 0.77, x, 0.405, 0.11, 0.08);
+    box(sofa, 0x629385, 0.85, 0.54, 0.23, x, 0.72, -0.185, 0.1).rotation.x = -0.16;
+  }
+  for (const i of [-1, 1]) {
+    box(sofa, sage, 0.2, 0.46, 0.86, i * 1.39, 0.45, 0.065, 0.075);
+    box(
+      sofa,
+      i === 1 ? rust : 0xf4d6a2,
+      0.45,
+      0.45,
+      0.2,
+      i * 1.025,
+      0.71,
+      0.135,
+      0.098,
+    ).rotation.set(-0.23, -i * 0.31, i * 0.26);
+  }
+  const coffee = item('双层圆茶几', '高低错落的木质圆桌。', -3.36, 2.42);
+  for (const [x, z, r, h] of [
+    [-0.24, 0, 0.53, 0.4],
+    [0.5, 0.23, 0.32, 0.31],
+  ]) {
+    round(coffee, walnut, r * 0.48, h - 0.075, x, h / 2 - 0.0175, z, r * 0.4);
+    round(coffee, oak, r, 0.055, x, h - 0.0275, z);
+  }
+  box(coffee, 0x384e55, 0.26, 0.04, 0.2, -0.34, 0.42, 0).rotation.y = 0.15;
+  round(coffee, ceramic, 0.062, 0.12, -0.02, 0.46, 0.12);
+  const tv = item('电视与收纳柜', '电视下方的矮柜用于收纳影音设备。', -3.28, 4.13);
+  tv.rotation.y = Math.PI;
+  cabinet(tv, 0, 0, 2.48, 0.46, 0.49, 4, oak);
+  box(tv, charcoal, 0.54, 0.03, 0.26, 0, 0.475, 0);
+  box(tv, charcoal, 0.1, 0.14, 0.09, 0, 0.56, 0);
+  box(tv, 0x202827, 1.76, 1, 0.072, 0, 1.12, 0, 0.03);
+  box(tv, 0x334854, 1.69, 0.925, 0.015, 0, 1.12, 0.039);
+  plant(tv, 1.04, 0.46, 0, 0.51);
+  plant(item('室内绿植', '客厅窗边绿植。', -5.35, 3.91), 0, 0, 0, 0.96);
+
+  const bed = item('双人床', '软包靠背与分层床品，两侧留出床头柜和通行空间。', -3.76, -2.76);
+  box(bed, walnut, 1.86, 0.28, 2.14, 0, 0.14, 0, 0.06);
+  box(bed, linen, 1.8, 0.23, 2.04, 0, 0.395, 0, 0.095);
+  box(bed, oak, 2.05, 1, 0.11, 0, 0.5, -1.11, 0.032);
+  for (const x of [-0.44, 0.44]) {
+    box(bed, 0xb68563, 0.86, 0.61, 0.115, x, 0.67, -1, 0.053);
+    box(bed, ivory, 0.76, 0.18, 0.44, x, 0.6, -0.68, 0.09).rotation.x = 0.16;
+  }
+  box(bed, 0xe6dbca, 1.92, 0.155, 1.54, 0, 0.572, 0.32, 0.075);
+  box(bed, 0x6d938f, 1.95, 0.065, 0.47, 0, 0.673, 0.68, 0.03);
+  for (const x of [-1.36, 1.36]) {
+    const night = item('床头柜', '木饰面收纳柜与黄铜台灯。', -3.76 + x, -3.56);
+    cabinet(night, 0, 0, 0.58, 0.49, 0.54, 1, oak);
+    round(night, brass, 0.11, 0.04, 0, 0.51, 0);
+    round(night, brass, 0.017, 0.22, 0, 0.64, 0);
+    round(night, ivory, 0.17, 0.2, 0, 0.85, 0, 0.115);
+  }
+  const wardrobe = item('衣柜', '卧室侧面的四门衣柜。', -1.68, -2.16);
+  wardrobe.rotation.y = -Math.PI / 2;
+  cabinet(wardrobe, 0, 0, 1.95, 2.15, 0.58, 4, oak);
+  const table = item('餐桌', '四人餐桌位于厨房旁，留出前方过道。', 0.25, -2.58);
+  for (const x of [-0.38, 0.38])
+    for (const z of [-0.72, 0.72]) round(table, walnut, 0.038, 0.69, x, 0.345, z, 0.055);
+  box(table, oak, 0.98, 0.08, 1.72, 0, 0.73, 0, 0.04);
+  for (const x of [-0.29, 0.29])
+    for (const z of [-0.42, 0.42]) {
+      round(table, ceramic, 0.135, 0.022, x, 0.781, z, 0.15);
+      round(table, 0xa8bcb1, 0.102, 0.006, x, 0.795, z);
+    }
+  plant(table, 0, 0.77, 0, 0.46);
+  const side = item('餐边柜', '餐具与杯盏收纳。', 0.25, -4.14);
+  cabinet(side, 0, 0, 2.38, 0.83, 0.48, 4, sage);
+  plant(side, -0.89, 0.83, 0, 0.73);
+  box(side, walnut, 1.16, 0.85, 0.05, 0, 1.67, -0.245);
+  box(side, linen, 1.07, 0.76, 0.02, 0, 1.67, -0.21);
+  round(side, rust, 0.185, 0.02, 0.15, 1.78, -0.19).rotation.x = Math.PI / 2;
+  oval(side, sage, 0.39, 0.15, 0.018, -0.085, 1.49, -0.18);
+
+  const kitchen = item('厨房操作台', '分区橱柜与双眼灶台，左侧为燃气阀门。', 3.86, -4);
+  cabinet(kitchen, 0, 0, 3.74, 0.84, 0.74, 6, 0x78958c);
+  box(kitchen, ceramic, 3.8, 0.06, 0.8, 0, 0.87, 0, 0.016);
+  box(kitchen, charcoal, 1.2, 0.023, 0.56, -0.1, 0.912, 0, 0.01);
+  for (const x of [-0.41, 0.21]) {
+    round(kitchen, 0x121d23, 0.2, 0.022, x, 0.934, 0);
+    round(kitchen, 0x919491, 0.127, 0.021, x, 0.955, 0);
+    round(kitchen, 0x222c2d, 0.104, 0.022, x, 0.976, 0);
+  }
+  const fridge = item('冰箱', '双门冷藏和底部抽屉。', 5.43, -0.73);
+  fridge.rotation.y = -Math.PI / 2;
+  box(fridge, charcoal, 0.96, 1.92, 0.72, 0, 0.96, 0, 0.04);
+  for (const i of [-1, 1]) {
+    box(fridge, 0xd3deda, 0.465, 1.26, 0.09, 0.239 * i, 1.28, 0.394, 0.028);
+    box(fridge, charcoal, 0.025, 0.62, 0.065, i * 0.065, 1.21, 0.46, 0.01);
+  }
+  box(fridge, 0xb0bfbb, 0.94, 0.6, 0.09, 0, 0.325, 0.394, 0.024);
+  const counter = item('厨房水槽', '附带水龙头的转角备餐区。', 5.51, -2.42);
+  counter.rotation.y = -Math.PI / 2;
+  cabinet(counter, 0, 0, 2.3, 0.84, 0.74, 4, sage);
+  box(counter, ceramic, 2.34, 0.06, 0.78, 0, 0.87, 0, 0.016);
+  function basin(g, y) {
+    box(g, 0x849b9b, 0.71, 0.02, 0.4, 0, y, 0, 0.01);
+    box(g, 0x536c70, 0.62, 0.022, 0.32, 0, y + 0.002, 0, 0.01);
+    round(g, charcoal, 0.024, 0.3, 0, y + 0.15, -0.238);
+    box(g, charcoal, 0.046, 0.046, 0.22, 0, y + 0.28, -0.15, 0.018);
+  }
+  basin(counter, 0.9);
+  const vanity = item('洗手台', '台盆、收纳柜与壁镜。', 3.04, 0.425);
+  cabinet(vanity, 0, 0, 1.82, 0.79, 0.69, 3, oak);
+  box(vanity, ceramic, 1.88, 0.065, 0.72, 0, 0.8225, 0, 0.023);
+  basin(vanity, 0.855);
+  box(vanity, brass, 1.32, 0.625, 0.036, 0, 1.28, -0.344, 0.016);
+  box(vanity, 0xa7c7cf, 1.26, 0.565, 0.02, 0, 1.28, -0.32);
+  plant(vanity, 0.69, 0.855, 0, 0.53);
+  const wc = item('坐便器', '带水箱的陶瓷坐便器。', 2.74, 3.83);
+  box(wc, ceramic, 0.48, 0.79, 0.24, 0, 0.395, 0.34, 0.055);
+  oval(wc, ceramic, 0.196, 0.26, 0.254, 0, 0.25, 0);
+  oval(wc, ceramic, 0.235, 0.075, 0.33, 0, 0.424, -0.04);
+  round(wc, brass, 0.04, 0.01, 0, 0.795, 0.34);
+
+  const tub = item('浴缸', '独立式椭圆浴缸与地面出水龙头。', 4.62, 3.63);
+  const profile = [
+    [0, 0],
+    [0.34, 0],
+    [0.42, 0.05],
+    [0.51, 0.52],
+    [0.49, 0.56],
+    [0.43, 0.56],
+    [0.4, 0.5],
+    [0.32, 0.16],
+    [0.27, 0.13],
+    [0, 0.13],
+  ];
+  const tubGeo = new THREE.LatheGeometry(
+    profile.map(([x, y]) => new THREE.Vector2(x, y)),
+    48,
+  );
+  kit.shape(tub, tubGeo.scale(1.96, 1, 1), ceramic, 0, 0, 0);
+  round(tub, charcoal, 0.028, 0.71, 0, 0.355, 0.58);
+  box(tub, charcoal, 0.055, 0.055, 0.32, 0, 0.71, 0.45, 0.018);
+  const shower = item('淋浴区', '玻璃隔断分隔干湿区域。', 5.08, 0.92);
+  box(shower, 0x92aeae, 1.61, 0.04, 1.64, 0, 0.02, 0);
+  box(shower, glass, 1.55, 1.97, 0.025, 0, 1.025, 0.8);
+  for (const x of [-0.77, 0.77]) box(shower, charcoal, 0.024, 2, 0.034, x, 1.04, 0.8);
+  box(shower, charcoal, 1.56, 0.032, 0.04, 0, 2.04, 0.8);
+  round(shower, charcoal, 0.022, 1.98, 0, 1.03, -0.74);
+  box(shower, charcoal, 0.045, 0.05, 0.43, 0, 2, -0.54);
+  round(shower, charcoal, 0.18, 0.052, 0, 1.95, -0.325);
+}
