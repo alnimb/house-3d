@@ -19,13 +19,30 @@ const featureLabels = {
   smart: '智慧 · 家庭场景模式',
 };
 
+const doorStatus = document.querySelector('#door-status');
+let doorTimer;
 const scene = new HouseScene(document.querySelector('#scene'), {
-  onSelect: ({ name, description, status }) => {
+  onSelect: ({ name, description, status, isDoor }) => {
+    clearTimeout(doorTimer);
+    doorStatus.hidden = !isDoor;
+    if (isDoor) {
+      doorStatus.textContent = `${name} · ${status}`;
+      doorTimer = setTimeout(() => {
+        doorStatus.hidden = true;
+      }, 1800);
+    }
     document.querySelector('#selected-name').textContent = status ? `${name} · ${status}` : name;
     document.querySelector('#selected-description').textContent = description;
   },
   onFps: (fps) => {
     document.querySelector('#fps').textContent = `${fps} fps`;
+  },
+  onWindowsSettled: () => {
+    scene.refreshSelection();
+    const label = document.querySelector('#window-status');
+    if (label) label.textContent = scene.windowStatus;
+    const path = document.querySelector('#air-path');
+    if (path) path.textContent = scene.airflowOpen ? '可见' : '隐藏';
   },
 });
 
@@ -50,8 +67,54 @@ function applyState() {
   scene.setSolarPower(solarPower());
   scene.setSmartMode(state.smartMode);
   scene.setRoofVisible(state.roofVisible);
-  document.querySelector('#roof-toggle').textContent = state.roofVisible ? '隐藏屋顶' : '显示屋顶';
-  document.querySelector('#roof-toggle').setAttribute('aria-pressed', String(state.roofVisible));
+  scene.refreshSelection();
+  updateRoofButton();
+}
+
+function updateRoofButton() {
+  const roof = document.querySelector('#roof-toggle');
+  roof.disabled = scene.walk.active;
+  roof.textContent = scene.walk.active ? '屋顶已显示' : state.roofVisible ? '隐藏屋顶' : '显示屋顶';
+  roof.setAttribute('aria-pressed', String(scene.roof.visible));
+}
+
+function updateHints() {
+  const walking = scene.walk.active;
+  document.querySelector('#stage-label').textContent = walking
+    ? '第一人称漫游'
+    : featureLabels[state.feature];
+  document.querySelector('#scene-hint').textContent = walking
+    ? 'WASD 移动 · 拖动转头 · 单击开关门 · Esc 退出'
+    : state.feature === 'overview'
+      ? '拖动场景以观察住宅布局'
+      : `当前演示：${featureLabels[state.feature]}`;
+}
+
+const walkButton = document.querySelector('#walk-toggle');
+const compass = document.querySelector('.compass');
+function orientCompass() {
+  const yaw = scene.walk.active ? scene.walk.look.y : scene.controls.getAzimuthalAngle();
+  compass.style.transform = `rotate(${yaw}rad)`;
+}
+scene.controls.addEventListener('change', orientCompass);
+document.querySelector('#scene').addEventListener('pointermove', () => {
+  if (scene.walk.active) orientCompass();
+});
+orientCompass();
+const navControls = document.querySelector('#nav-controls');
+const orbitTip = navControls.textContent;
+function setWalking(active) {
+  if (active === scene.walk.active) return;
+  scene.setWalking(active);
+  orientCompass();
+  document.querySelector('#scene').classList.toggle('walking', active);
+  walkButton.textContent = active ? '退出漫游' : '第一人称漫游';
+  walkButton.setAttribute('aria-pressed', String(active));
+  navControls.textContent = active
+    ? '单击门扇开关门。W / S 前进后退，A / D 左右平移。按住鼠标左键拖动转头，Esc 退出。'
+    : orbitTip;
+  updateHints();
+  updateRoofButton();
 }
 
 function metric(label, value, unit = '') {
@@ -87,9 +150,12 @@ function panelHtml() {
     <div class="range-row"><span>模拟时间</span><strong id="hour-value">${state.hour}:00</strong></div>
     <input id="hour-slider" type="range" min="6" max="18" step="1" value="${state.hour}" aria-label="模拟时间" />
     <div class="section-label">窗户控制</div>
-    <button class="action-button secondary" data-action="toggle-window" type="button">${state.windowOpen ? '关闭窗户与气流' : '打开窗户，查看气流'}</button>
+    <button class="action-button secondary" data-action="toggle-window" type="button" ${state.gasLeak ? 'disabled' : ''}>${state.gasLeak ? '燃气报警中，自动通风' : state.windowOpen ? '关闭窗户与气流' : '打开窗户，查看气流'}</button>
     <div class="section-label">环境状态</div>
-    <ul class="status-list">${status('当前时间', `${state.hour}:00`)}${status('自然采光', state.hour >= 8 && state.hour <= 16 ? '较充足' : '较弱')}${status('窗户', state.windowOpen ? '开启' : '关闭')}${status('通风路径', state.windowOpen || state.gasLeak ? '可见' : '隐藏')}</ul>
+    <ul class="status-list">${status('当前时间', `${state.hour}:00`)}${status('自然采光', state.hour >= 8 && state.hour <= 16 ? '较充足' : '较弱')}
+      <li><span>窗户</span><strong id="window-status">${scene.windowStatus}</strong></li>
+      <li><span>通风路径</span><strong id="air-path">${scene.airflowOpen || scene.windowProgress > 0 ? '可见' : '隐藏'}</strong></li>
+    </ul>
     <p class="info-note">光照按时间改变方向和强度；气流为路径示意，并非流体力学仿真。</p>`;
   if (state.feature === 'green') {
     const { generation, use, grid, surplus } = solarStats();
@@ -127,13 +193,15 @@ function setFeature(feature) {
   document
     .querySelectorAll('.nav-item')
     .forEach((button) => button.classList.toggle('active', button.dataset.feature === feature));
-  document.querySelector('#stage-label').textContent = featureLabels[feature];
-  document.querySelector('#scene-hint').textContent =
-    feature === 'overview' ? '拖动场景以观察住宅布局' : `当前演示：${featureLabels[feature]}`;
+  updateHints();
   scene.focus(feature);
   renderPanel();
 }
 function reset() {
+  setWalking(false);
+  for (const door of scene.doors) door.reset();
+  doorStatus.hidden = true;
+  scene.selectedInfo = null;
   Object.assign(state, {
     hour: 10,
     weather: 'sunny',
@@ -187,7 +255,14 @@ document.querySelector('#roof-toggle').addEventListener('click', () => {
   state.roofVisible = !state.roofVisible;
   applyState();
 });
-document.querySelector('#view-all').addEventListener('click', () => scene.focus('overview'));
+walkButton.addEventListener('click', () => setWalking(!scene.walk.active));
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') setWalking(false);
+});
+document.querySelector('#view-all').addEventListener('click', () => {
+  setWalking(false);
+  scene.focus('overview');
+});
 document.querySelector('#reset-all').addEventListener('click', reset);
 
 applyState();

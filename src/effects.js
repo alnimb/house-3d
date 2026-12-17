@@ -20,9 +20,10 @@ function createGasCloud(house) {
 function createEnergyFlow(house) {
   house.energyDots = [];
   house.energyCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(3.55, 2.55, -6.2),
-    new THREE.Vector3(4.55, 2.5, -6.75),
-    new THREE.Vector3(5.2, 1.75, -6.85),
+    house.panels[1].localToWorld(new THREE.Vector3(0, 0.16, 0)),
+    house.panels[2].localToWorld(new THREE.Vector3(0, 0.16, -0.55)),
+    new THREE.Vector3(5.5, 2.55, -6.89),
+    new THREE.Vector3(5.5, 1.75, -6.85),
     new THREE.Vector3(5.5, 1.0, -4.7),
     new THREE.Vector3(4.2, 1.13, -3.85),
   ]);
@@ -56,11 +57,12 @@ function createAirFlow(house) {
   for (let i = 0; i < 13; i++) {
     const dot = house.sphere(0.055, 0x5dbac5, 0, 0, 0, {
       transparent: true,
-      opacity: 0.78,
+      opacity: 0,
       emissive: 0x27a1ad,
       emissiveIntensity: 0.5,
     });
     dot.castShadow = false;
+    dot.visible = false;
     house.airDots.push(dot);
   }
 }
@@ -75,9 +77,9 @@ export function updateEffects(house, elapsed) {
       dot.position.copy(house.energyCurve.getPoint(t));
     }
 
-  if (house.airflowOpen)
+  if (house.windowProgress > 0)
     for (const [index, dot] of house.airDots.entries()) {
       const t = (elapsed * 0.13 + index / house.airDots.length) % 1;
-      dot.position.copy(house.airCurve.getPoint(t));
+      house.airCurve.getPoint(t, dot.position);
     }
 }

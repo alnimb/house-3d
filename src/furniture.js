@@ -161,13 +161,14 @@ export function furnish(kit) {
     box(g, charcoal, 0.046, 0.046, 0.22, 0, y + 0.28, -0.15, 0.018);
   }
   basin(counter, 0.9);
-  const vanity = item('洗手台', '台盆、收纳柜与壁镜。', 3.04, 0.425);
-  cabinet(vanity, 0, 0, 1.82, 0.79, 0.69, 3, oak);
-  box(vanity, ceramic, 1.88, 0.065, 0.72, 0, 0.8225, 0, 0.023);
+  // Leave a 0.76 m turning space between the jamb and the counter.
+  const vanity = item('洗手台', '台盆、收纳柜与壁镜。', 3.4, 0.425);
+  cabinet(vanity, 0, 0, 1.46, 0.79, 0.69, 3, oak);
+  box(vanity, ceramic, 1.52, 0.065, 0.72, 0, 0.8225, 0, 0.023);
   basin(vanity, 0.855);
   box(vanity, brass, 1.32, 0.625, 0.036, 0, 1.28, -0.344, 0.016);
   box(vanity, 0xa7c7cf, 1.26, 0.565, 0.02, 0, 1.28, -0.32);
-  plant(vanity, 0.69, 0.855, 0, 0.53);
+  plant(vanity, 0.54, 0.855, 0, 0.53);
   const wc = item('坐便器', '带水箱的陶瓷坐便器。', 2.74, 3.83);
   box(wc, ceramic, 0.48, 0.79, 0.24, 0, 0.395, 0.34, 0.055);
   oval(wc, ceramic, 0.196, 0.26, 0.254, 0, 0.25, 0);
@@ -220,6 +221,7 @@ export async function loadObjChair(house) {
         seat.position.set(0.25 + side * 0.72, FLOOR, z);
         seat.rotation.y = (-side * Math.PI) / 2;
         house.scene.add(seat);
+        house.walk.addObstacle(seat);
         house.tag(seat, '餐椅（OBJ 模型）', '从 OBJ 文件导入的独立家具模型。');
       }
   } catch (error) {

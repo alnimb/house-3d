@@ -38,6 +38,7 @@ export function buildCharacters(house) {
   person.position.set(0.8, FLOOR - 0.04, 2.38);
   person.rotation.y = -0.25;
   house.scene.add(person);
+  house.walk.addObstacle(person);
   house.tag(
     person,
     '居民示意人物',

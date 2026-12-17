@@ -15,6 +15,9 @@
         </div>
         <div class="top-actions">
           <span id="fps" class="fps">加载中</span>
+          <button id="walk-toggle" class="text-button" type="button" aria-pressed="false">
+            第一人称漫游
+          </button>
           <button id="view-all" class="text-button" type="button">总览视角</button>
           <button id="roof-toggle" class="text-button" type="button" aria-pressed="false">
             显示屋顶
@@ -49,7 +52,11 @@
             </button>
           </nav>
           <div class="nav-tip">
-            <strong>操作提示</strong><span>拖动旋转 · 滚轮缩放 · 点击物体查看信息</span>
+            <strong>操作提示</strong
+            ><span id="nav-controls"
+              >WASD 平移 · Q 下降 · E 上升。左键拖动旋转，按住 Ctrl
+              拖动平移，滚轮缩放。单击门扇开关门，点击物体查看信息。</span
+            >
           </div>
         </aside>
         <main class="stage" aria-label="三维住宅场景">
@@ -58,6 +65,7 @@
             <span class="live-dot"></span><span id="stage-label">住宅全景</span>
           </div>
           <div id="scene-hint" class="scene-hint">拖动场景以观察住宅布局</div>
+          <div id="door-status" role="status" hidden></div>
           <div class="compass" aria-hidden="true">N<span>↑</span></div>
         </main>
         <aside class="detail-panel">

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { walnut } from './modelKit.js';
+import { slopeTop, walnut } from './modelKit.js';
+import { groundHeightAt } from './environment.js';
 
 export function buildDevices(house) {
   createGasDevices(house);
@@ -73,23 +74,62 @@ function createCurtains(house) {
 
 function createSolarSystem(house) {
   // A small covered exterior area holds solar panels and is visible with the roof hidden.
-  house.box(3.8, 0.13, 2.0, 0x899988, 3.4, 2.29, -6.18);
-  for (const x of [1.7, 5.1])
-    for (const z of [-6.96, -5.36]) house.cylinder(0.075, 0.075, 2.15, 0x859485, x, 1.07, z, 8);
+  const roofY = 2.29,
+    roofThickness = 0.13,
+    centerZ = -6.18;
+  const roofBottom = roofY - roofThickness / 2;
+  const roofTop = roofY + roofThickness / 2;
+  house.box(3.8, roofThickness, 2.0, 0x899988, 3.4, roofY, centerZ);
+  for (const x of [1.7, 5.1]) {
+    for (const z of [-6.96, -5.36]) {
+      const baseY = groundHeightAt(x, z);
+      house.cylinder(0.075, 0.075, roofBottom - baseY, 0x859485, x, (baseY + roofBottom) / 2, z, 8);
+    }
+  }
+
+  // Clear the roof by 5 cm at the lowest corner of each tilted panel.
+  const tilt = -0.15,
+    thickness = 0.055,
+    length = 1.65;
+  const panelY =
+    roofTop + 0.05 + (length * Math.abs(Math.sin(tilt)) + thickness * Math.cos(tilt)) / 2;
+  // Both rails sit flat on the roof and follow the underside of all three panels.
+  const slope = -Math.tan(tilt);
+  const undersideY = panelY - thickness / (2 * Math.cos(tilt));
+  for (const dz of [-0.58, 0.58]) {
+    const height = undersideY + dz * slope - roofTop;
+    const rail = house.box(2.95, height, 0.08, 0x54686a, 3.55, roofTop + height / 2, centerZ + dz);
+    slopeTop(rail, slope);
+  }
+
   house.panels = [];
   for (const x of [2.5, 3.55, 4.6]) {
     const panel = house.tag(
-      house.box(0.93, 0.055, 1.65, 0x274a61, x, 2.4, -6.18, { metalness: 0.38, roughness: 0.3 }),
+      house.box(0.93, thickness, length, 0x274a61, x, panelY, centerZ, {
+        metalness: 0.38,
+        roughness: 0.3,
+      }),
       '屋顶光伏板',
       '太阳能发电设施；发电量随时间和天气变化。',
       () => `${house.energyPower.toFixed(1)} kW`,
     );
-    panel.rotation.x = -0.15;
+    panel.rotation.x = tilt;
     house.panels.push(panel);
-    house.box(0.015, 0.065, 1.6, 0x7ca7b4, x, 2.44, -6.18, {
-      emissive: 0x173d58,
-      emissiveIntensity: 0.3,
-    });
+    const trimThickness = 0.008;
+    const trim = house.box(
+      0.015,
+      trimThickness,
+      1.6,
+      0x7ca7b4,
+      0,
+      (thickness + trimThickness) / 2,
+      0,
+      {
+        emissive: 0x173d58,
+        emissiveIntensity: 0.3,
+      },
+    );
+    panel.add(trim);
   }
   house.inverter = house.tag(
     house.box(0.45, 0.73, 0.2, 0xf2eee2, 5.25, 1.35, -6.89),

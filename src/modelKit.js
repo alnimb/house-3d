@@ -8,6 +8,18 @@ export const walnut = 0x795037,
   brass = 0xc09759,
   ivory = 0xfff6e5;
 
+// Keep the base horizontal and slope only the top face along the local Z axis.
+export function slopeTop(mesh, risePerMeter) {
+  const { geometry } = mesh;
+  const { position } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (y > 0) position.setY(i, y + position.getZ(i) * risePerMeter);
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+}
+
 export function modelKit(house) {
   const root = new THREE.Group();
   root.position.y = FLOOR;

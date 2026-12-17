@@ -1,4 +1,14 @@
 import * as THREE from 'three';
+import { slopeTop } from './modelKit.js';
+
+const grassY = -0.08;
+const pavingY = 0.03;
+const pavingHalfWidth = 8;
+const pavingHalfDepth = 6.5;
+
+export function groundHeightAt(x, z) {
+  return Math.abs(x) <= pavingHalfWidth && Math.abs(z) <= pavingHalfDepth ? pavingY : grassY;
+}
 
 export function buildEnvironment(house) {
   house.scene.background = skybox();
@@ -45,18 +55,41 @@ function skybox() {
 }
 
 function createGround(house) {
-  house.box(140, 0.16, 140, 0xffffff, 0, -0.16, 0, {
+  house.box(140, 0.16, 140, 0xffffff, 0, grassY - 0.08, 0, {
     map: house.surface('grass', 50, 50),
   });
-  house.box(16, 0.12, 13, 0xffffff, 0, -0.03, 0, {
-    map: house.surface('paving', 8, 6.5),
-  });
+  house.box(
+    2 * pavingHalfWidth,
+    pavingY - grassY,
+    2 * pavingHalfDepth,
+    0xffffff,
+    0,
+    (pavingY + grassY) / 2,
+    0,
+    {
+      map: house.surface('paving', pavingHalfWidth, pavingHalfDepth),
+    },
+  );
 }
 
 function createPath(house) {
-  house.box(2.2, 0.025, 5.1, 0xffffff, 0, -0.05, 8.5, {
-    map: house.surface('paving', 1, 3),
-  });
+  // Meet the apron edge exactly and taper to a 2 cm lip at the lawn end.
+  const length = 11.05 - pavingHalfDepth;
+  const endY = grassY + 0.02;
+  const thickness = (pavingY + endY) / 2 - grassY;
+  const path = house.box(
+    2.2,
+    thickness,
+    length,
+    0xffffff,
+    0,
+    grassY + thickness / 2,
+    pavingHalfDepth + length / 2,
+    {
+      map: house.surface('paving', 1, 2.5),
+    },
+  );
+  slopeTop(path, (endY - pavingY) / length);
 }
 
 function createTrees(house) {
@@ -67,13 +100,21 @@ function createTrees(house) {
     [10, -6, 0.9],
     [-7, 9, 0.75],
   ]) {
-    house.cylinder(0.12 * scale, 0.18 * scale, 1.2 * scale, 0x8c7655, x, 0.55 * scale, z);
+    const baseY = groundHeightAt(x, z);
+    const height = 1.2 * scale;
+    house.cylinder(0.12 * scale, 0.18 * scale, height, 0x8c7655, x, baseY + height / 2, z);
     for (const [dx, dy, dz, radius] of [
       [0, 1.4, 0, 0.6],
       [-0.35, 1.52, 0.1, 0.43],
       [0.32, 1.56, -0.12, 0.45],
       [0.03, 1.85, 0.05, 0.35],
     ])
-      house.sphere(radius * scale, 0x779a72, x + dx * scale, dy * scale, z + dz * scale);
+      house.sphere(
+        radius * scale,
+        0x779a72,
+        x + dx * scale,
+        baseY + (dy + 0.05) * scale,
+        z + dz * scale,
+      );
   }
 }

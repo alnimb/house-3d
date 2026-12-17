@@ -106,6 +106,20 @@ button {
   background: #266144;
   color: #fff;
 }
+#walk-toggle {
+  color: #174c36;
+  background: #e8f1e9;
+  border-color: #bfd7c5;
+}
+#walk-toggle[aria-pressed='true'],
+#walk-toggle:hover {
+  color: white;
+  background: #266144;
+}
+.text-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .workspace {
   flex: 1;
   display: grid;
@@ -243,6 +257,7 @@ button {
   position: absolute;
   bottom: 22px;
   left: 22px;
+  max-width: calc(100% - 98px);
   padding: 9px 12px;
   background: #244633d9;
   color: #fff;
@@ -250,7 +265,28 @@ button {
   font-size: 11px;
   pointer-events: none;
 }
+.walking canvas {
+  cursor: grab;
+  touch-action: none;
+}
+.walking canvas:active {
+  cursor: grabbing;
+}
+#door-status {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 24%;
+  padding: 8px 15px;
+  border-radius: 18px;
+  background: #183e30e6;
+  color: white;
+  font-size: 12px;
+  pointer-events: none;
+  text-align: center;
+}
 .compass {
+  pointer-events: none;
   position: absolute;
   right: 22px;
   bottom: 22px;
