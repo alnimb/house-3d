@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { walnut, charcoal, brass, ivory } from './modelKit.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { FLOOR, walnut, charcoal, brass, ivory } from './modelKit.js';
 
 export function furnish(kit) {
   const { item, box, round, oval, oak, ceramic, glass } = kit;
@@ -201,4 +202,27 @@ export function furnish(kit) {
   round(shower, charcoal, 0.022, 1.98, 0, 1.03, -0.74);
   box(shower, charcoal, 0.045, 0.05, 0.43, 0, 2, -0.54);
   round(shower, charcoal, 0.18, 0.052, 0, 1.95, -0.325);
+}
+
+export async function loadObjChair(house) {
+  try {
+    const chair = await new OBJLoader().loadAsync('/models/chair.obj');
+    chair.traverse((child) => {
+      if (!child.isMesh) return;
+      child.material = house.mat(walnut, { side: THREE.DoubleSide });
+      child.castShadow = true;
+      child.receiveShadow = true;
+    });
+    chair.scale.setScalar(0.83);
+    for (const side of [-1, 1])
+      for (const z of [-3, -2.16]) {
+        const seat = chair.clone();
+        seat.position.set(0.25 + side * 0.72, FLOOR, z);
+        seat.rotation.y = (-side * Math.PI) / 2;
+        house.scene.add(seat);
+        house.tag(seat, '餐椅（OBJ 模型）', '从 OBJ 文件导入的独立家具模型。');
+      }
+  } catch (error) {
+    console.warn('OBJ 椅子加载失败：', error);
+  }
 }

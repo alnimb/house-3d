@@ -102,14 +102,21 @@ npm exec install-electron
 
 ## 从哪里开始改代码
 
-| 想修改的内容                          | 文件                                                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 页面结构、导航和样式                  | [index.html](index.html)、[src/style.css](src/style.css)                                                                       |
-| 右侧控件、模拟数值和重置逻辑          | [src/main.js](src/main.js)                                                                                                     |
-| 相机、光照、物体选择、设备联动和动画  | [src/scene.js](src/scene.js)                                                                                                   |
-| 房屋结构、门窗和家具布局              | [src/house.js](src/house.js)、[src/furniture.js](src/furniture.js)                                                             |
-| 通用建模函数和餐椅模型                | [src/modelKit.js](src/modelKit.js)、[public/models/chair.obj](public/models/chair.obj)、[生成脚本](scripts/generate-chair.mjs) |
-| 桌面窗口、本地资源服务和 Windows 打包 | [electron/main.cjs](electron/main.cjs)、[scripts/package-desktop.mjs](scripts/package-desktop.mjs)                             |
+| 想修改的内容                                 | 文件                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 页面结构、导航和样式                         | [index.html](index.html)、[src/style.css](src/style.css)                                                                       |
+| 右侧控件、模拟数值和重置逻辑                 | [src/main.js](src/main.js)                                                                                                     |
+| 场景组装、相机、物体选择、设备联动和渲染循环 | [src/scene.js](src/scene.js)                                                                                                   |
+| 材质、程序纹理和纹理缓存                     | [src/materials.js](src/materials.js)                                                                                           |
+| 天空、雾、草地、道路和树木                   | [src/environment.js](src/environment.js)                                                                                       |
+| 居民模型                                     | [src/characters.js](src/characters.js)                                                                                         |
+| 燃气设备、灯具、窗帘和光伏系统               | [src/devices.js](src/devices.js)                                                                                               |
+| 太阳、环境光、阴影和日照变化                 | [src/lighting.js](src/lighting.js)                                                                                             |
+| 燃气云团、气流和能源流动动画                 | [src/effects.js](src/effects.js)                                                                                               |
+| 房屋结构和门窗                               | [src/house.js](src/house.js)                                                                                                   |
+| 家具布局和 OBJ 餐椅加载                      | [src/furniture.js](src/furniture.js)                                                                                           |
+| 通用建模函数和餐椅模型                       | [src/modelKit.js](src/modelKit.js)、[public/models/chair.obj](public/models/chair.obj)、[生成脚本](scripts/generate-chair.mjs) |
+| 桌面窗口、本地资源服务和 Windows 打包        | [electron/main.cjs](electron/main.cjs)、[scripts/package-desktop.mjs](scripts/package-desktop.mjs)                             |
 
 例如，要调整“观影”模式的亮度，先看 `src/main.js` 中的 `applyState()` 如何传递模式，再修改 `src/scene.js` 中的 `setSmartMode()`。保存后在开发页面切换三种模式，检查灯光和右侧描述是否一致。
 

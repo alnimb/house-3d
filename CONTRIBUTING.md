@@ -10,7 +10,7 @@
 
 ## 文件职责
 
-- 住宅、设备及视觉效果：主要修改 `src/scene.js` 和 `public/models/`。
+- `src/scene.js` 负责组装场景、对外控制和统一渲染。修改建筑、家具、环境、人物、设备、材质、光照或特效时，请查阅 [README 的源码索引](README.md#从哪里开始改代码)，在对应模块中修改。外部模型放在 `public/models/`。
 - 功能状态、控件及说明文案：主要修改 `src/main.js`、`index.html`、`src/style.css`。
 - 改动跨越这两块时，先在 Issue 中约定函数名和状态含义。
 
