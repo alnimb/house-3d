@@ -22,6 +22,7 @@ const featureLabels = {
 const doorStatus = document.querySelector('#door-status');
 let doorTimer;
 const scene = new HouseScene(document.querySelector('#scene'), {
+  onResidentChange: updateResidentPanel,
   onSelect: ({ name, description, status, isDoor }) => {
     clearTimeout(doorTimer);
     doorStatus.hidden = !isDoor;
@@ -34,8 +35,15 @@ const scene = new HouseScene(document.querySelector('#scene'), {
     document.querySelector('#selected-name').textContent = status ? `${name} · ${status}` : name;
     document.querySelector('#selected-description').textContent = description;
   },
-  onFps: (fps) => {
-    document.querySelector('#fps').textContent = `${fps} fps`;
+  onFps: (fps, stats) => {
+    const display = document.querySelector('#fps');
+    display.textContent = `${fps} fps · 平均 ${stats.average.toFixed(1)}`;
+    display.title = [
+      `统计时长 ${stats.elapsed.toFixed(1)} 秒，最低秒帧率 ${stats.minimum.toFixed(1)} fps`,
+      `耗时超过 50 ms 的帧数 ${stats.slow}`,
+      `主画面绘制 ${stats.calls} 次，三角形 ${stats.triangles} 个`,
+      `渲染像素比 ${stats.ratio}，点击重新统计`,
+    ].join('\n');
   },
   onWindowsSettled: () => {
     scene.refreshSelection();
@@ -90,6 +98,11 @@ function updateHints() {
       : `当前演示：${featureLabels[state.feature]}`;
 }
 
+document.querySelector('#fps').addEventListener('click', (event) => {
+  scene.resetStats();
+  event.currentTarget.textContent = '统计中…';
+  event.currentTarget.title = '';
+});
 const walkButton = document.querySelector('#walk-toggle');
 const compass = document.querySelector('.compass');
 function orientCompass() {
@@ -128,6 +141,8 @@ function panelHtml() {
     return `
     <h1 class="panel-title">一栋会回应的家</h1>
     <p class="panel-lead">以住宅空间为载体，展示安全、舒适、绿色、智慧四类居住体验。选择左侧功能，独立触发每个演示。</p>
+    <div class="section-label">居民 Brian · <span id="resident-status" role="status"></span></div>
+    <button class="action-button secondary" type="button" data-action="resident" disabled>加载人物中</button>
     <div class="section-label">场景概览</div>
     <div class="metric-grid">${metric('室内空间', '5', '个主要区域')}${metric('交互演示', '4', '类功能')}${metric('当前时间', `${state.hour}:00`)}${metric('太阳能', solarPower().toFixed(1), 'kW')}</div>
     <div class="section-label">推荐演示顺序</div>
@@ -180,8 +195,22 @@ function panelHtml() {
     <p class="info-note">点击客厅灯或窗帘，可查看对应设备的当前状态。</p>`;
 }
 
+function updateResidentPanel() {
+  const resident = scene.resident;
+  const button = document.querySelector('[data-action="resident"]');
+  if (button) {
+    button.disabled = !resident;
+    button.textContent =
+      resident?.action ?? (scene.residentUnavailable ? '请检查 brian.glb' : '加载人物中');
+    document.querySelector('#resident-status').textContent =
+      resident?.status ?? (scene.residentUnavailable ? '加载失败' : '加载中');
+  }
+  if (resident && scene.selectedInfo === resident.model.userData.info) scene.refreshSelection();
+}
+
 function renderPanel() {
   document.querySelector('#panel-content').innerHTML = panelHtml();
+  updateResidentPanel();
 }
 function setFeature(feature) {
   state.feature = feature;
@@ -199,7 +228,9 @@ function setFeature(feature) {
 }
 function reset() {
   setWalking(false);
+  scene.resident?.reset();
   for (const door of scene.doors) door.reset();
+  scene.renderer.shadowMap.needsUpdate = true;
   doorStatus.hidden = true;
   scene.selectedInfo = null;
   Object.assign(state, {
@@ -224,6 +255,11 @@ document.querySelector('#feature-nav').addEventListener('click', (event) => {
 document.querySelector('#panel-content').addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]')?.dataset.action;
   if (!action) return;
+  if (action === 'resident') {
+    scene.resident?.toggle();
+    updateResidentPanel();
+    return;
+  }
   if (action === 'toggle-gas') state.gasLeak = !state.gasLeak;
   else if (action === 'toggle-window') state.windowOpen = !state.windowOpen;
   else if (action === 'weather-sunny') state.weather = 'sunny';

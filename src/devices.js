@@ -17,16 +17,16 @@ function createGasDevices(house) {
     () => (house.gasActive ? '已自动关闭' : '正常开启'),
   );
   house.valve.rotation.z = Math.PI / 2;
-  house.cylinder(0.03, 0.03, 0.13, walnut, 2.5, 1.225, -4.17);
-  house.alarm = house.tag(
-    house.sphere(0.18, 0xd0e4d0, 5.05, 1.7, -4.25, {
-      emissive: 0x134c1e,
-      emissiveIntensity: 0.25,
-    }),
-    '燃气报警器',
-    '监测厨房燃气状态。',
-    () => (house.gasActive ? '报警中' : '正常'),
+  house.cylinder(0.03, 0.03, 0.125, walnut, 2.5, 1.2225, -4.17);
+  // Flat housing against the inner face of the 16 cm rear wall.
+  const wallZ = -4.5 + 0.08;
+  const housing = house.cylinder(0.16, 0.16, 0.06, 0xf5f3e8, 5.05, 1.7, wallZ + 0.03);
+  housing.rotation.x = Math.PI / 2;
+  house.tag(housing, '燃气报警器', '监测厨房燃气状态。', () =>
+    house.gasActive ? '报警中' : '正常',
   );
+  house.alarm = house.cylinder(0.112, 0.125, 0.035, 0xd0e4d0, 0, 0.0475, 0);
+  housing.add(house.alarm);
 }
 
 function createSmartLights(house) {
@@ -64,6 +64,9 @@ function createSmartLights(house) {
 }
 
 function createCurtains(house) {
+  // Rail rests on two wall brackets. The left edge remains fixed as the curtain gathers.
+  const rail = house.box(2.22, 0.05, 0.09, walnut, -3.7, 2.64, -4.29);
+  for (const x of [-1.03, 1.03]) rail.add(house.box(0.055, 0.05, 0.085, walnut, x, 0, -0.0875));
   house.curtain = house.tag(
     house.box(2.02, 1.57, 0.08, 0xb57951, -3.7, 1.83, -4.29),
     '智能窗帘',
@@ -131,14 +134,19 @@ function createSolarSystem(house) {
     );
     panel.add(trim);
   }
+  // Clamp the backplate to the forward face of the rear right post.
+  const plateZ = -6.96 + 0.075 + 0.02;
+  house.box(0.36, 0.64, 0.04, 0x54686a, 5.1, 1.35, plateZ);
   house.inverter = house.tag(
-    house.box(0.45, 0.73, 0.2, 0xf2eee2, 5.25, 1.35, -6.89),
+    house.box(0.45, 0.73, 0.2, 0xf2eee2, 5.1, 1.35, plateZ + 0.12),
     '光伏逆变器',
     '将光伏电能转换供家庭使用。',
     () => (house.energyPower > 0 ? '运行中' : '待机'),
   );
-  house.box(0.24, 0.08, 0.36, 0x5daf86, 5.25, 1.55, -6.76, {
-    emissive: 0x176443,
-    emissiveIntensity: 0.3,
-  });
+  house.inverter.add(
+    house.box(0.24, 0.08, 0.012, 0x5daf86, 0, 0.2, 0.106, {
+      emissive: 0x176443,
+      emissiveIntensity: 0.3,
+    }),
+  );
 }

@@ -53,6 +53,7 @@ export class Walk {
 
   canStand(x, z) {
     const { radius } = this;
+    if (this.resident?.overlaps(x, z, radius)) return false;
     // Limit the outdoor part of the tour to the paved entrance.
     if (Math.abs(x) > 5.92 - radius || z < -4.42 + radius || z > 6.5) return false;
     for (const { min, max } of this.obstacles) {

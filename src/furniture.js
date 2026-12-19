@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLOOR, walnut, charcoal, brass, ivory } from './modelKit.js';
 
 export function furnish(kit) {
@@ -48,9 +49,9 @@ export function furnish(kit) {
   box(rug, 0x92614a, 3.28, 0.012, 2.35, 0, 0.006, 0);
   box(rug, linen, 3.21, 0.006, 2.28, 0, 0.015, 0);
   for (const i of [-1, 1]) {
-    box(rug, rust, 0.033, 0.003, 2.28, i * 1.5, 0.019, 0);
+    box(rug, rust, 0.033, 0.003, 2.28, i * 1.5, 0.0195, 0);
     for (let j = -4; j <= 4; j++)
-      box(rug, 0xc49b74, 0.11, 0.003, 0.11, i * 1.37, 0.019, j * 0.24).rotation.y = 0.785;
+      box(rug, 0xc49b74, 0.11, 0.003, 0.11, i * 1.37, 0.0195, j * 0.24).rotation.y = 0.785;
   }
   const sofa = item('客厅沙发', '三人布艺沙发，配可拆坐垫与靠枕。', -3.28, 0.82);
   for (const x of [-1.28, 1.28])
@@ -80,7 +81,9 @@ export function furnish(kit) {
     [-0.24, 0, 0.53, 0.4],
     [0.5, 0.23, 0.32, 0.31],
   ]) {
-    round(coffee, walnut, r * 0.48, h - 0.075, x, h / 2 - 0.0175, z, r * 0.4);
+    const rugTop = 0.018;
+    const baseHeight = h - 0.055 - rugTop;
+    round(coffee, walnut, r * 0.48, baseHeight, x, rugTop + baseHeight / 2, z, r * 0.4);
     round(coffee, oak, r, 0.055, x, h - 0.0275, z);
   }
   box(coffee, 0x384e55, 0.26, 0.04, 0.2, -0.34, 0.42, 0).rotation.y = 0.15;
@@ -127,11 +130,11 @@ export function furnish(kit) {
   plant(table, 0, 0.77, 0, 0.46);
   const side = item('餐边柜', '餐具与杯盏收纳。', 0.25, -4.14);
   cabinet(side, 0, 0, 2.38, 0.83, 0.48, 4, sage);
-  plant(side, -0.89, 0.83, 0, 0.73);
-  box(side, walnut, 1.16, 0.85, 0.05, 0, 1.67, -0.245);
-  box(side, linen, 1.07, 0.76, 0.02, 0, 1.67, -0.21);
-  round(side, rust, 0.185, 0.02, 0.15, 1.78, -0.19).rotation.x = Math.PI / 2;
-  oval(side, sage, 0.39, 0.15, 0.018, -0.085, 1.49, -0.18);
+  plant(side, -0.89, 0.83, 0.05, 0.73);
+  box(side, walnut, 1.16, 0.85, 0.05, 0, 1.67, -0.255);
+  box(side, linen, 1.07, 0.76, 0.02, 0, 1.67, -0.22);
+  round(side, rust, 0.185, 0.02, 0.15, 1.78, -0.2).rotation.x = Math.PI / 2;
+  oval(side, sage, 0.39, 0.15, 0.018, -0.085, 1.49, -0.192);
 
   const kitchen = item('厨房操作台', '分区橱柜与双眼灶台，左侧为燃气阀门。', 3.86, -4);
   cabinet(kitchen, 0, 0, 3.74, 0.84, 0.74, 6, 0x78958c);
@@ -166,12 +169,12 @@ export function furnish(kit) {
   cabinet(vanity, 0, 0, 1.46, 0.79, 0.69, 3, oak);
   box(vanity, ceramic, 1.52, 0.065, 0.72, 0, 0.8225, 0, 0.023);
   basin(vanity, 0.855);
-  box(vanity, brass, 1.32, 0.625, 0.036, 0, 1.28, -0.344, 0.016);
-  box(vanity, 0xa7c7cf, 1.26, 0.565, 0.02, 0, 1.28, -0.32);
+  box(vanity, brass, 1.32, 0.625, 0.036, 0, 1.28, -0.347, 0.016);
+  box(vanity, 0xa7c7cf, 1.26, 0.565, 0.02, 0, 1.28, -0.319);
   plant(vanity, 0.54, 0.855, 0, 0.53);
   const wc = item('坐便器', '带水箱的陶瓷坐便器。', 2.74, 3.83);
   box(wc, ceramic, 0.48, 0.79, 0.24, 0, 0.395, 0.34, 0.055);
-  oval(wc, ceramic, 0.196, 0.26, 0.254, 0, 0.25, 0);
+  oval(wc, ceramic, 0.196, 0.25, 0.254, 0, 0.25, 0);
   oval(wc, ceramic, 0.235, 0.075, 0.33, 0, 0.424, -0.04);
   round(wc, brass, 0.04, 0.01, 0, 0.795, 0.34);
 
@@ -207,13 +210,13 @@ export function furnish(kit) {
 
 export async function loadObjChair(house) {
   try {
-    const chair = await new OBJLoader().loadAsync('/models/chair.obj');
-    chair.traverse((child) => {
-      if (!child.isMesh) return;
-      child.material = house.mat(walnut, { side: THREE.DoubleSide });
-      child.castShadow = true;
-      child.receiveShadow = true;
-    });
+    const obj = await new OBJLoader().loadAsync('/models/chair.obj');
+    // OBJ groups share the same origin and finish. Keep one selectable mesh per chair.
+    const geometry = mergeGeometries(
+      obj.children.filter((part) => part.isMesh).map((part) => part.geometry),
+    );
+    const chair = new THREE.Mesh(geometry, house.mat(walnut, { side: THREE.DoubleSide }));
+    chair.castShadow = chair.receiveShadow = true;
     chair.scale.setScalar(0.83);
     for (const side of [-1, 1])
       for (const z of [-3, -2.16]) {

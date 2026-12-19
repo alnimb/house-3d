@@ -78,8 +78,11 @@ button {
   gap: 10px;
 }
 .fps {
-  margin-right: 12px;
-  color: #7a8c80;
+  border: 0;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+  color: #526b5b;
+  white-space: nowrap;
   font-size: 12px;
 }
 .text-button,
@@ -497,6 +500,13 @@ input[type='range'] {
   }
   .topbar {
     padding: 0 18px;
+  }
+  .top-actions {
+    gap: 4px;
+  }
+  .text-button,
+  .reset-button {
+    padding: 8px;
   }
   .nav-panel,
   .detail-panel {

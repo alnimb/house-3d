@@ -15,6 +15,7 @@ const mime = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.fbx': 'application/octet-stream',
+  '.glb': 'model/gltf-binary',
 };
 let server;
 

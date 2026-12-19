@@ -16,8 +16,8 @@ export function buildEnvironment(house) {
   createGround(house);
   createPath(house);
   createTrees(house);
-  house.box(1.5, 0.24, 0.8, 0x899b7c, -8, 0.08, 1.8);
-  house.box(0.95, 0.18, 0.6, 0x9db58c, 8, 0.05, -2.1);
+  house.box(1.5, 0.24, 0.8, 0x899b7c, -pavingHalfWidth - 0.75, grassY + 0.12, 1.8);
+  house.box(0.95, 0.18, 0.6, 0x9db58c, pavingHalfWidth + 0.475, grassY + 0.09, -2.1);
 }
 
 function skybox() {
@@ -55,10 +55,10 @@ function skybox() {
 }
 
 function createGround(house) {
-  house.box(140, 0.16, 140, 0xffffff, 0, grassY - 0.08, 0, {
+  const grass = house.box(140, 0.16, 140, 0xffffff, 0, grassY - 0.08, 0, {
     map: house.surface('grass', 50, 50),
   });
-  house.box(
+  const paving = house.box(
     2 * pavingHalfWidth,
     pavingY - grassY,
     2 * pavingHalfDepth,
@@ -70,6 +70,10 @@ function createGround(house) {
       map: house.surface('paving', pavingHalfWidth, pavingHalfDepth),
     },
   );
+  // Let the opaque building fill the depth buffer before shading the grounds behind it.
+  paving.renderOrder = 1;
+  grass.renderOrder = 2;
+  grass.castShadow = paving.castShadow = false;
 }
 
 function createPath(house) {
@@ -93,6 +97,20 @@ function createPath(house) {
 }
 
 function createTrees(house) {
+  const trunks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.12, 0.18, 1.2, 12),
+    house.mat(0x8c7655),
+    5,
+  );
+  const crowns = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 12, 8),
+    house.mat(0x779a72),
+    20,
+  );
+  trunks.castShadow = crowns.castShadow = trunks.receiveShadow = true;
+  const matrix = new THREE.Matrix4();
+  let trunk = 0,
+    crown = 0;
   for (const [x, z, scale] of [
     [-10, -7, 1],
     [-10, 5, 0.82],
@@ -102,19 +120,24 @@ function createTrees(house) {
   ]) {
     const baseY = groundHeightAt(x, z);
     const height = 1.2 * scale;
-    house.cylinder(0.12 * scale, 0.18 * scale, height, 0x8c7655, x, baseY + height / 2, z);
+    trunks.setMatrixAt(
+      trunk++,
+      matrix.makeScale(scale, scale, scale).setPosition(x, baseY + height / 2, z),
+    );
     for (const [dx, dy, dz, radius] of [
       [0, 1.4, 0, 0.6],
       [-0.35, 1.52, 0.1, 0.43],
       [0.32, 1.56, -0.12, 0.45],
       [0.03, 1.85, 0.05, 0.35],
-    ])
-      house.sphere(
-        radius * scale,
-        0x779a72,
-        x + dx * scale,
-        baseY + (dy + 0.05) * scale,
-        z + dz * scale,
+    ]) {
+      const r = radius * scale;
+      crowns.setMatrixAt(
+        crown++,
+        matrix
+          .makeScale(r, r, r)
+          .setPosition(x + dx * scale, baseY + (dy + 0.05) * scale, z + dz * scale),
       );
+    }
   }
+  house.scene.add(trunks, crowns);
 }

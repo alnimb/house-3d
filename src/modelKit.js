@@ -62,7 +62,7 @@ export function modelKit(house) {
   function box(g, color, w, h, d, x, y, z, r = 0) {
     return shape(
       g,
-      r ? new RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d),
+      r ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d),
       color,
       x,
       y,
@@ -73,7 +73,9 @@ export function modelKit(house) {
     return shape(g, new THREE.CylinderGeometry(top, r, h, 24), color, x, y, z);
   }
   function oval(g, color, rx, ry, rz, x, y, z) {
-    return shape(g, new THREE.SphereGeometry(1, 16, 12).scale(rx, ry, rz), color, x, y, z);
+    const small = Math.min(rx, ry, rz) < 0.08;
+    const geometry = new THREE.SphereGeometry(1, small ? 10 : 16, small ? 8 : 12);
+    return shape(g, geometry.scale(rx, ry, rz), color, x, y, z);
   }
   // Batch fixed parts within each selectable or articulated group, keeping local pivots intact.
   function finish(g = root) {

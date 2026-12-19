@@ -17,7 +17,8 @@ const WINDOW_ANGLE = THREE.MathUtils.degToRad(20);
 const WINDOW_SECONDS = 0.8;
 
 export class HouseScene {
-  constructor(container, { onSelect, onFps, onWindowsSettled } = {}) {
+  constructor(container, { onSelect, onFps, onWindowsSettled, onResidentChange } = {}) {
+    this.onResidentChange = onResidentChange;
     this.container = container;
     this.onSelect = onSelect;
     this.onFps = onFps;
@@ -29,7 +30,7 @@ export class HouseScene {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(this.renderer.domElement);
 
@@ -43,8 +44,12 @@ export class HouseScene {
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.clock = new THREE.Clock();
-    this.fpsFrames = 0;
-    this.fpsTime = 0;
+    this.resetStats();
+    this.shadowAge = 0;
+    document.addEventListener('visibilitychange', () => {
+      this.clock.getDelta();
+      this.fpsFrames = this.fpsTime = this.fastSeconds = 0;
+    });
     this.energyPower = 0;
     this.airflowOpen = false;
     this.windowProgress = 0;
@@ -86,11 +91,14 @@ export class HouseScene {
     kit.root.updateMatrixWorld(true);
     for (const furniture of kit.root.children.slice(start)) this.walk.addObstacle(furniture);
 
-    buildCharacters(this);
+    const loaded = () => {
+      this.renderer.shadowMap.needsUpdate = true;
+    };
+    buildCharacters(this).then(loaded);
     buildDevices(this);
     this.walk.addObstacle(this.lightFixtures[0]);
     createEffects(this);
-    loadObjChair(this);
+    loadObjChair(this).then(loaded);
   }
 
   box(w, h, d, color, x, y, z, opts = {}) {
@@ -125,6 +133,7 @@ export class HouseScene {
   setRoofVisible(visible) {
     if (this.roofVisible === visible) return;
     this.roof.visible = visible || this.walk.active;
+    this.renderer.shadowMap.needsUpdate = true;
     this.roofVisible = visible;
     if (this.resizeObserver) this.focus(this.feature ?? 'overview');
   }
@@ -141,10 +150,12 @@ export class HouseScene {
       this.controls.reset();
     }
     this.roof.visible = active || this.roofVisible;
+    this.renderer.shadowMap.needsUpdate = true;
     this.resize();
   }
 
   setSunHour(hour) {
+    if (hour === this.hour) return;
     this.hour = hour;
     updateSunHour(this, hour);
   }
@@ -183,10 +194,9 @@ export class HouseScene {
     const fraction = THREE.MathUtils.smoothstep(this.windowProgress, 0, 1);
     this.livingWindow.rotation.y = -WINDOW_ANGLE * fraction;
     this.kitchenWindow.rotation.y = WINDOW_ANGLE * fraction;
-    for (const dot of this.airDots) {
-      dot.visible = fraction > 0;
-      dot.material.opacity = 0.78 * fraction;
-    }
+    this.airDots.visible = fraction > 0;
+    this.airDots.material.opacity = 0.78 * fraction;
+    this.renderer.shadowMap.needsUpdate = true;
     if (this.windowProgress === target) this.onWindowsSettled?.();
   }
 
@@ -194,11 +204,13 @@ export class HouseScene {
     this.energyPower = power;
     const active = power > 0.05;
     this.energyLine.visible = active;
-    for (const dot of this.energyDots) dot.visible = active;
+    this.energyDots.visible = active;
     for (const panel of this.panels) panel.material.emissive.setHex(active ? 0x153d65 : 0x000000);
   }
 
   setSmartMode(mode) {
+    if (mode === this.smartMode) return;
+    this.renderer.shadowMap.needsUpdate = true;
     this.smartMode = mode;
     const values = { home: [1.5, 0.85, false], away: [0, 0, true], movie: [0.35, 0.12, true] };
     const [living, bedroom, curtainClosed] = values[mode] ?? values.home;
@@ -207,7 +219,7 @@ export class HouseScene {
     this.kitchenLight.intensity = mode === 'home' ? 0.65 : 0;
     this.curtainClosed = curtainClosed;
     this.curtain.scale.x = curtainClosed ? 1 : 0.32;
-    this.curtain.position.x = curtainClosed ? -3.7 : -4.39;
+    this.curtain.position.x = -3.7 - 1.01 * (1 - this.curtain.scale.x);
     for (const [index, fixture] of this.lightFixtures.entries())
       fixture.material.emissiveIntensity = (index === 0 ? living : bedroom) * 0.75;
   }
@@ -305,10 +317,11 @@ export class HouseScene {
   }
 
   updateMovement(delta) {
+    const doorMoving = this.doors.some((door) => door.progress !== Number(door.open));
     if (!this.walk.active) {
       this.keyboard.moveOrbit(this.controls, delta);
       this.controls.update();
-      if (!this.doors.some((door) => door.progress !== Number(door.open))) return;
+      if (!doorMoving) return;
     }
     // Advance doors and the visitor together so neither skips a collision on slow frames.
     const elapsed = Math.min(delta, 0.25);
@@ -318,7 +331,12 @@ export class HouseScene {
     const visitor = this.walk.active ? this.camera.position : null;
     const before = this.selectedInfo?.status?.();
     for (let i = 0; i < steps; i++) {
-      for (const door of this.doors) door.update(dt, visitor, this.walk.radius);
+      if (doorMoving)
+        for (const door of this.doors) {
+          const progress = door.progress;
+          door.update(dt, visitor, this.walk.radius);
+          if (progress !== door.progress) this.renderer.shadowMap.needsUpdate = true;
+        }
       if (this.walk.active) this.keyboard.moveWalk(this.walk, dt);
     }
     if (before !== this.selectedInfo?.status?.()) this.refreshSelection();
@@ -327,18 +345,60 @@ export class HouseScene {
   animate() {
     requestAnimationFrame(() => this.animate());
     const delta = this.clock.getDelta();
+    if (document.hidden) return;
     this.updateMovement(delta);
+    if (this.resident) {
+      const previous = this.resident.status;
+      this.resident.update(delta, this.walk.active ? this.camera.position : null, this.walk.radius);
+      if (previous !== this.resident.status) this.onResidentChange?.();
+    }
     this.updateWindows(delta);
     updateEffects(this, this.clock.elapsedTime);
+    // Camera motion and light particles don't affect the directional shadow map.
+    this.shadowAge += delta;
+    const moving = this.resident?.moving && !this.resident.paused && !this.resident.waiting;
+    if (this.resident && this.shadowAge >= (moving ? 1 / 15 : 0.4))
+      this.renderer.shadowMap.needsUpdate = true;
+    if (this.renderer.shadowMap.needsUpdate) this.shadowAge = 0;
     this.renderer.render(this.scene, this.camera);
     this.updateFps(delta);
   }
 
+  resetStats() {
+    this.fpsFrames = this.fpsTime = this.fastSeconds = 0;
+    this.totalFrames = this.totalTime = this.slowFrames = 0;
+    this.minFps = Infinity;
+  }
+
   updateFps(delta) {
+    if (delta <= 0) return;
+    this.totalTime += delta;
+    this.totalFrames++;
+    if (delta > 0.05) this.slowFrames++;
     this.fpsFrames++;
     this.fpsTime += delta;
     if (this.fpsTime >= 1) {
-      this.onFps?.(Math.round(this.fpsFrames / this.fpsTime));
+      const fps = this.fpsFrames / this.fpsTime;
+      this.minFps = Math.min(this.minFps, fps);
+      const ratio = this.renderer.getPixelRatio();
+      this.onFps?.(Math.round(fps), {
+        average: this.totalFrames / this.totalTime,
+        minimum: this.minFps,
+        elapsed: this.totalTime,
+        slow: this.slowFrames,
+        ratio,
+        ...this.renderer.info.render,
+      });
+      // Reduce fill cost quickly, then require sustained headroom before stepping back up.
+      this.fastSeconds = fps > 42 ? this.fastSeconds + 1 : 0;
+      let next = ratio;
+      if (fps < 30)
+        next = Math.max(Math.min(0.75, window.devicePixelRatio), ratio - (fps < 22 ? 0.25 : 0.125));
+      else if (this.fastSeconds >= 5) next = Math.min(window.devicePixelRatio, 1.25, ratio + 0.125);
+      if (next !== ratio) {
+        this.renderer.setPixelRatio(next);
+        this.fastSeconds = 0;
+      }
       this.fpsFrames = 0;
       this.fpsTime = 0;
     }

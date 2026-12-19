@@ -17,8 +17,21 @@ function createGasCloud(house) {
   house.gasCloud.castShadow = false;
 }
 
+function flowDots(house, count, radius, color, options) {
+  const dots = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(radius, 10, 8),
+    house.mat(color, options),
+    count,
+  );
+  dots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // Positions change along the curve, so an initial bounding sphere would become stale.
+  dots.frustumCulled = false;
+  dots.visible = false;
+  house.scene.add(dots);
+  return dots;
+}
+
 function createEnergyFlow(house) {
-  house.energyDots = [];
   house.energyCurve = new THREE.CatmullRomCurve3([
     house.panels[1].localToWorld(new THREE.Vector3(0, 0.16, 0)),
     house.panels[2].localToWorld(new THREE.Vector3(0, 0.16, -0.55)),
@@ -33,18 +46,14 @@ function createEnergyFlow(house) {
   );
   house.scene.add(energyLine);
   house.energyLine = energyLine;
-  for (let i = 0; i < 9; i++) {
-    const dot = house.sphere(0.075, 0xffdf77, 0, 0, 0, {
-      emissive: 0xffb940,
-      emissiveIntensity: 1.4,
-    });
-    dot.castShadow = false;
-    house.energyDots.push(dot);
-  }
+  house.energyDots = flowDots(house, 9, 0.075, 0xffdf77, {
+    emissive: 0xffb940,
+    emissiveIntensity: 1.4,
+  });
+  energyLine.castShadow = false;
 }
 
 function createAirFlow(house) {
-  house.airDots = [];
   house.airCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-6.55, 1.5, 3.82),
     new THREE.Vector3(-6, 1.5, 3.27),
@@ -54,32 +63,28 @@ function createAirFlow(house) {
     new THREE.Vector3(2.26, 1.43, -0.66),
     new THREE.Vector3(3.8, 1.66, -5.04),
   ]);
-  for (let i = 0; i < 13; i++) {
-    const dot = house.sphere(0.055, 0x5dbac5, 0, 0, 0, {
-      transparent: true,
-      opacity: 0,
-      emissive: 0x27a1ad,
-      emissiveIntensity: 0.5,
-    });
-    dot.castShadow = false;
-    dot.visible = false;
-    house.airDots.push(dot);
+  house.airDots = flowDots(house, 13, 0.055, 0x5dbac5, {
+    transparent: true,
+    opacity: 0,
+    emissive: 0x27a1ad,
+    emissiveIntensity: 0.5,
+  });
+}
+
+const translation = new THREE.Matrix4();
+const point = new THREE.Vector3();
+function moveDots(dots, curve, phase) {
+  if (!dots.visible) return;
+  for (let i = 0; i < dots.count; i++) {
+    curve.getPoint((phase + i / dots.count) % 1, point);
+    dots.setMatrixAt(i, translation.setPosition(point));
   }
+  dots.instanceMatrix.needsUpdate = true;
 }
 
 export function updateEffects(house, elapsed) {
   if (house.gasActive) house.gasCloud.scale.setScalar(1 + Math.sin(elapsed * 3) * 0.13);
 
-  if (house.energyPower > 0.05)
-    for (const [index, dot] of house.energyDots.entries()) {
-      const t =
-        (elapsed * (0.11 + house.energyPower * 0.025) + index / house.energyDots.length) % 1;
-      dot.position.copy(house.energyCurve.getPoint(t));
-    }
-
-  if (house.windowProgress > 0)
-    for (const [index, dot] of house.airDots.entries()) {
-      const t = (elapsed * 0.13 + index / house.airDots.length) % 1;
-      house.airCurve.getPoint(t, dot.position);
-    }
+  moveDots(house.energyDots, house.energyCurve, elapsed * (0.11 + house.energyPower * 0.025));
+  moveDots(house.airDots, house.airCurve, elapsed * 0.13);
 }
