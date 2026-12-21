@@ -3,6 +3,15 @@ import { slopeTop, walnut } from './modelKit.js';
 import { groundHeightAt } from './environment.js';
 
 export function buildDevices(house) {
+  const vent = house.tag(
+    house.box(1.12, 0.36, 0.23, 0xf4f6ee, 0.23, 2.48, -4.3),
+    '过滤新风机',
+    '监测厨房颗粒物与二氧化碳，自动引入过滤后的室外空气。',
+    () => (house.freshDots?.visible ? '送风中' : '待机'),
+  );
+  vent.add(house.box(0.94, 0.075, 0.012, 0x285758, 0, -0.09, 0.12));
+  house.fanLed = house.sphere(0.035, 0x689e91, 0.43, 0.07, 0.12);
+  vent.add(house.fanLed);
   createGasDevices(house);
   createSmartLights(house);
   createCurtains(house);
@@ -13,7 +22,7 @@ function createGasDevices(house) {
   house.valve = house.tag(
     house.cylinder(0.105, 0.105, 0.14, 0x4c9c63, 2.5, 1.39, -4.17),
     '燃气阀门',
-    '检测到燃气泄漏后自动关闭。',
+    '控制厨房供气，接到报警信号后自动关闭。',
     () => (house.gasActive ? '已自动关闭' : '正常开启'),
   );
   house.valve.rotation.z = Math.PI / 2;
@@ -73,9 +82,41 @@ function createCurtains(house) {
     '回家、离家和观影模式会改变其开合。',
     () => (house.curtainClosed ? '关闭' : '开启'),
   );
+  // Pleats follow the same hinge-side gather as the original motorised panel.
+  const panel = house.curtain;
+  panel.geometry.dispose();
+  panel.geometry = new THREE.BoxGeometry(2.02, 1.57, 0.018, 120, 4, 1);
+  const points = panel.geometry.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const phase = (points.getX(i) * Math.PI * 12) / 1.01;
+    points.setZ(i, points.getZ(i) + 0.035 * Math.cos(phase));
+  }
+  panel.geometry.computeVertexNormals();
+  panel.material.map = house.surface('weave', 4, 3);
+  panel.material.roughness = 1;
 }
 
 function createSolarSystem(house) {
+  const x = 6.38,
+    z = -5.85;
+  const battery = house.tag(
+    house.box(1.1, 1.48, 0.65, 0xf6f6ec, x, groundHeightAt(x, z) + 0.74, z),
+    '家庭储能电池',
+    '优先储存光伏余电，发电不足时为家庭供电。容量 10 kWh。',
+    () => (house.energy ? house.energy.mode + ' · ' + house.energy.percent + '%' : '待机'),
+  );
+  battery.rotation.y = -0.52;
+  battery.add(house.box(1.14, 0.11, 0.69, 0x2a4741, 0, -0.68, 0));
+  battery.add(house.box(1.14, 0.07, 0.69, 0x2a4741, 0, 0.72, 0));
+  battery.add(house.box(0.86, 0.36, 0.035, 0x16362e, 0, 0.34, -0.337));
+  house.cells = Array.from({ length: 10 }, (_, i) => {
+    const cell = house.box(0.058, 0.22, 0.014, 0x38cfa0, 0.35 - i * 0.078, 0.34, -0.36);
+    battery.add(cell);
+    return cell;
+  });
+  for (let i = 0; i < 5; i++)
+    battery.add(house.box(0.65, 0.023, 0.015, 0x62746f, 0, -0.18 - i * 0.06, -0.33));
+  house.battery = battery;
   // A small covered exterior area holds solar panels and is visible with the roof hidden.
   const roofY = 2.29,
     roofThickness = 0.13,

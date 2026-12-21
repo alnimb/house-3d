@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { addDoor } from './doors.js';
+import { rooms } from './climate.js';
 import { FLOOR, walnut, charcoal, ivory } from './modelKit.js';
 
 export function buildHouse(house, kit) {
@@ -19,19 +20,15 @@ export function buildHouse(house, kit) {
   ));
   box(shell, 0xb5a48d, 12.16, FLOOR - 0.08, 9.16, 0, -(FLOOR + 0.02) / 2, 0);
   // Adjacent floor slabs meet at the partition centre lines.
-  for (const [name, left, right, back, front, kind] of [
-    ['卧室', -6, -1.3, -4.5, 0, 'floor'],
-    ['餐厅', -1.3, 1.8, -4.5, 0, 'floor'],
-    ['客厅', -6, 1.8, 0, 4.5, 'floor'],
-    ['厨房', 1.8, 6, -4.5, 0, 'tile'],
-    ['卫生间', 1.8, 6, 0, 4.5, 'tile'],
-  ]) {
+  for (const [name, left, right, back, front, kind] of rooms) {
     const w = right - left,
       d = front - back;
     const floor = item(name, name + '的地面与家具布置。', (left + right) / 2, (back + front) / 2);
     box(
       floor,
-      house.mat(0xffffff, { map: house.surface(kind, w / 1.5, d / 1.5) }),
+      kind === 'floor'
+        ? kit.floorboards
+        : house.mat(0xffffff, { map: house.surface(kind, w / 1.5, d / 1.5), roughness: 0.44 }),
       w,
       0.05,
       d,
@@ -153,6 +150,31 @@ export function buildHouse(house, kit) {
   box(shell, 0xddd3be, 2.1, 0.115, 0.82, 0, -0.0575, 4.99);
   box(shell, walnut, 1.36, 0.018, 0.16, 0, 0.009, 4.5);
 
+  // The triptych and the entrance trim disappear with the upper walls in cutaway mode.
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 12; i++)
+      box(roof, oak, 0.061, 2.67, 0.055, sign * (0.74 + i * 0.086), 1.35, 4.608);
+    box(roof, walnut, 4.27, 0.13, 0.036, sign * 3.87, 0.08, 4.6);
+  }
+  for (const [index, x] of [-4.1, -3.28, -2.46].entries()) {
+    const art = group(x, 1.73, 0.085, roof);
+    box(art, walnut, 0.71, 0.91, 0.05, 0, 0, 0);
+    box(art, ivory, 0.657, 0.86, 0.012, 0, 0, 0.03);
+    const tones = [0x73978b, 0xcc754c, 0xc79d5c];
+    kit.round(art, tones[index], 0.162, 0.012, -0.06, 0.151, 0.041).rotation.x = Math.PI / 2;
+    kit.oval(art, tones[(index + 1) % 3], 0.228, 0.1, 0.01, 0.02, -0.154, 0.04).rotation.z = 0.36;
+    kit.oval(art, 0x364e47, 0.171, 0.05, 0.01, -0.072, -0.235, 0.048).rotation.z = -0.2;
+  }
+  // Stop the baseboards at the openings. The ceiling lining is inside the walls.
+  const trim = 0xb69a7e;
+  for (const side of [-1, 1]) {
+    box(shell, trim, 0.022, 0.095, 8.84, side * 5.909, 0.0475, 0);
+    box(shell, trim, 5.21, 0.095, 0.022, side * 3.305, 0.0475, 4.409);
+    box(shell, trim, 4.54, 0.095, 0.022, -3.63, 0.0475, side * 0.071);
+    box(shell, trim, 4.04, 0.095, 0.022, 3.88, 0.0475, side * 0.071);
+  }
+  box(shell, trim, 11.8, 0.095, 0.022, 0, 0.0475, -4.409);
+  box(roof, plaster, 11.83, 0.018, 8.83, 0, top - 0.009, 0);
   box(roof, walnut, 12.75, 0.12, 9.92, 0, top + 0.06, 0);
   const pitch = Math.atan2(1.4, 4.96);
   const length = Math.hypot(1.4, 4.96);

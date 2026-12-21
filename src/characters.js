@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FLOOR } from './modelKit.js';
+import { floorHeight } from './walk.js';
+import { EXIT_Z } from './safety.js';
 
 // A clear strip between the entry swing, the bathroom doorway and the dining table.
 const LIVING = new THREE.Vector3(0.68, FLOOR, 2.38);
 const DINING = new THREE.Vector3(-0.04, FLOOR, -0.72);
+const OUTSIDE = new THREE.Vector3(0, floorHeight(0, EXIT_Z), EXIT_Z);
 const STRIDE = 1.06;
 const TURN_RATE = 3.6;
 
@@ -14,11 +17,12 @@ export async function buildCharacters(house) {
     const resident = new Resident(scene, animations);
     house.resident = resident;
     house.walk.resident = resident;
+    if (house.gasActive) resident.startEvacuation(house.entryDoor);
     house.scene.add(scene);
     house.tag(
       scene,
       '居民 Brian',
-      '在房屋总览中可让居民往返客厅和餐厅，遇到漫游者会停下等候。',
+      '平时往返客厅与餐厅，报警时自动撤至室外。遇到漫游者会停下等候。',
       () => resident.status,
     );
     house.onResidentChange?.();
@@ -50,6 +54,7 @@ export class Resident {
   }
 
   reset() {
+    this.evacuation = null;
     this.model.position.copy(LIVING);
     this.model.rotation.y = 0.18;
     this.destination = DINING;
@@ -59,7 +64,43 @@ export class Resident {
     this.mixer.update(0);
   }
 
+  startEvacuation(door) {
+    if (this.evacuation) return;
+    const { position, rotation } = this.model;
+    this.evacuation = {
+      door,
+      position: position.clone(),
+      yaw: rotation.y,
+      destination: this.destination,
+      moving: this.moving,
+      paused: this.paused,
+    };
+    // Join the centre of the aisle before the inward-swinging entrance leaf.
+    this.destination = new THREE.Vector3(0, FLOOR, position.z + 0.8);
+    this.paused = this.waiting = false;
+    this.moving = true;
+  }
+
+  endEvacuation() {
+    const saved = this.evacuation;
+    if (!saved) return;
+    this.model.position.copy(saved.position);
+    this.model.rotation.y = saved.yaw;
+    this.destination = saved.destination;
+    this.moving = saved.moving;
+    this.paused = saved.paused;
+    this.waiting = false;
+    this.evacuation = null;
+  }
+
   get status() {
+    if (this.evacuation) {
+      if (!this.moving) return '已撤至室外';
+      if (this.evacuation.door.progress < 1) return '等待入户门开启';
+      if (this.waiting) return '通道有人，请让行';
+      if (this.destination !== OUTSIDE) return '转向疏散通道';
+      return this.model.position.z < 4.58 ? '正前往入户门' : '正沿台阶撤离';
+    }
     if (this.paused) return '行走暂停';
     if (this.waiting) return '等待让行';
     if (this.moving) return this.destination === DINING ? '前往餐厅' : '返回客厅';
@@ -67,12 +108,14 @@ export class Resident {
   }
 
   get action() {
+    if (this.evacuation) return '演练期间自动疏散';
     if (this.paused) return '继续行走';
     if (this.moving) return '暂停行走';
     return this.destination === DINING ? '前往餐厅' : '返回客厅';
   }
 
   toggle() {
+    if (this.evacuation) return;
     if (this.moving) this.paused = !this.paused;
     else this.moving = true;
     this.waiting = false;
@@ -91,18 +134,24 @@ export class Resident {
     const angle = Math.atan2(dx, dz) - this.model.rotation.y;
     const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
     this.model.rotation.y += THREE.MathUtils.clamp(turn, -TURN_RATE * dt, TURN_RATE * dt);
-    if (Math.abs(turn) > 0.15) return false;
+    if (Math.abs(turn) > 0.15 || (this.evacuation && this.evacuation.door.progress < 1))
+      return false;
 
     const step = Math.min(distance, this.speed * dt);
     const x = p.x + (dx * step) / distance,
       z = p.z + (dz * step) / distance;
     this.waiting = !!visitor && Math.hypot(x - visitor.x, z - visitor.z) < this.radius + radius;
     if (this.waiting) return false;
-    p.set(x, FLOOR, z);
+    p.set(x, floorHeight(x, z), z);
     if (step === distance) {
       p.copy(this.destination);
-      this.moving = false;
-      this.destination = this.destination === DINING ? LIVING : DINING;
+      if (this.evacuation) {
+        this.moving = this.destination !== OUTSIDE;
+        this.destination = OUTSIDE;
+      } else {
+        this.moving = false;
+        this.destination = this.destination === DINING ? LIVING : DINING;
+      }
       this.model.rotation.y = Math.atan2(
         Math.sin(this.model.rotation.y),
         Math.cos(this.model.rotation.y),
@@ -120,7 +169,8 @@ export class Resident {
     this.walk.paused = !walking;
     this.idle.setEffectiveWeight(1 - weight);
     this.mixer.update(dt);
-    this.model.position.y = FLOOR;
+    const ground = floorHeight(this.model.position.x, this.model.position.z);
+    this.model.position.y = ground;
     // Only the crossfade needs correction. The individual clips are already grounded.
     if (weight > 0 && weight < 1 && this.shoes) {
       this.model.updateMatrixWorld(true);
@@ -129,7 +179,7 @@ export class Resident {
         this.shoes.getVertexPosition(i, this.vertex).applyMatrix4(this.shoes.matrixWorld);
         bottom = Math.min(bottom, this.vertex.y);
       }
-      this.model.position.y += FLOOR - bottom;
+      this.model.position.y += ground - bottom;
     }
   }
 }

@@ -10,14 +10,21 @@ import { furnish, loadObjChair } from './furniture.js';
 import { buildEnvironment } from './environment.js';
 import { buildCharacters } from './characters.js';
 import { buildDevices } from './devices.js';
-import { createLighting, updateSunHour } from './lighting.js';
+import { createLighting, finishLighting, updateSunHour, updateLamps } from './lighting.js';
+import { bakeContacts } from './contacts.js';
+import { createReflections } from './reflections.js';
 import { createEffects, updateEffects } from './effects.js';
+import { inspectComponent } from './safety.js';
 
 const WINDOW_ANGLE = THREE.MathUtils.degToRad(20);
 const WINDOW_SECONDS = 0.8;
 
 export class HouseScene {
-  constructor(container, { onSelect, onFps, onWindowsSettled, onResidentChange } = {}) {
+  constructor(
+    container,
+    { onSelect, onFps, onWindowsSettled, onResidentChange, onExitChange } = {},
+  ) {
+    this.onExitChange = onExitChange;
     this.onResidentChange = onResidentChange;
     this.container = container;
     this.onSelect = onSelect;
@@ -96,9 +103,14 @@ export class HouseScene {
     };
     buildCharacters(this).then(loaded);
     buildDevices(this);
+    finishLighting(this);
     this.walk.addObstacle(this.lightFixtures[0]);
     createEffects(this);
-    loadObjChair(this).then(loaded);
+    loadObjChair(this).then(() => {
+      bakeContacts(this, kit.root);
+      this.refreshGlass = createReflections(this, kit.root, kit.glass);
+      loaded();
+    });
   }
 
   box(w, h, d, color, x, y, z, opts = {}) {
@@ -144,7 +156,7 @@ export class HouseScene {
     this.controls.enabled = !active;
     if (active) {
       this.controls.saveState();
-      this.walk.enter();
+      this.walk.enter(this.gasActive);
     } else {
       this.walk.active = false;
       this.controls.reset();
@@ -154,19 +166,28 @@ export class HouseScene {
     this.resize();
   }
 
-  setSunHour(hour) {
-    if (hour === this.hour) return;
+  setSunHour(hour, weather = 'sunny') {
+    if (hour === this.hour && weather === this.weather) return;
     this.hour = hour;
-    updateSunHour(this, hour);
+    this.weather = weather;
+    updateSunHour(this, hour, weather);
   }
 
   setGasLeak(active) {
+    if (active !== this.gasActive) {
+      if (active) this.entryWasOpen = this.entryDoor.open;
+      this.entryDoor.open = active || this.entryWasOpen;
+      this.entryDoor.blocked = false;
+      if (active) this.resident?.startEvacuation(this.entryDoor);
+      else this.resident?.endEvacuation();
+    }
     this.gasActive = active;
     this.gasCloud.visible = active;
-    this.alarm.material.color.setHex(active ? 0xc9564a : 0xd0e4d0);
-    this.alarm.material.emissive.setHex(active ? 0xff2f17 : 0x134c1e);
+    this.leakRing.visible = active;
+    this.route.visible = active && this.entryDoor.progress === 1;
+    this.alarm.material.color.setHex(active ? 0xf7ac14 : 0x4c9c63);
+    this.alarm.material.emissive.setHex(active ? 0xed9000 : 0x134c1e);
     this.alarm.material.emissiveIntensity = active ? 1.25 : 0.25;
-    this.valve.material.color.setHex(active ? 0xc9564a : 0x4c9c63);
   }
 
   setAirflow(open) {
@@ -200,6 +221,18 @@ export class HouseScene {
     if (this.windowProgress === target) this.onWindowsSettled?.();
   }
 
+  setEnergy(row) {
+    this.energy = row;
+    this.setSolarPower(row.generation);
+    this.gridDots.visible = row.grid > 0.001;
+    this.batteryDots.visible = row.charge + row.discharge > 0.001;
+    for (const [i, cell] of this.cells.entries()) {
+      const lit = i < Math.round(row.percent / 10);
+      cell.material.color.setHex(lit ? 0x38cfa0 : 0x315248);
+      cell.material.emissive.setHex(lit ? 0x00a469 : 0);
+    }
+  }
+
   setSolarPower(power) {
     this.energyPower = power;
     const active = power > 0.05;
@@ -212,16 +245,11 @@ export class HouseScene {
     if (mode === this.smartMode) return;
     this.renderer.shadowMap.needsUpdate = true;
     this.smartMode = mode;
-    const values = { home: [1.5, 0.85, false], away: [0, 0, true], movie: [0.35, 0.12, true] };
-    const [living, bedroom, curtainClosed] = values[mode] ?? values.home;
-    this.livingLight.intensity = living;
-    this.bedroomLight.intensity = bedroom;
-    this.kitchenLight.intensity = mode === 'home' ? 0.65 : 0;
+    const curtainClosed = mode !== 'home';
+    updateLamps(this);
     this.curtainClosed = curtainClosed;
     this.curtain.scale.x = curtainClosed ? 1 : 0.32;
     this.curtain.position.x = -3.7 - 1.01 * (1 - this.curtain.scale.x);
-    for (const [index, fixture] of this.lightFixtures.entries())
-      fixture.material.emissiveIntensity = (index === 0 ? living : bedroom) * 0.75;
   }
 
   focus(feature) {
@@ -238,16 +266,20 @@ export class HouseScene {
         [0, 0.25, 0],
       ],
       safety: [
-        [11, 8, 2],
-        [3.7, 0.65, -2.6],
+        [3.6, 7, 2.7],
+        [3.7, 0.65, -3.1],
+      ],
+      evacuation: [
+        [0, 12.6, 12.6],
+        [0, 0.25, 1.65],
       ],
       comfort: [
-        [9, 11, 14],
-        [-1, 0.3, 0],
+        [0, 15, 6.7],
+        [0, 0.3, 0],
       ],
       green: [
-        [11, 9, -10],
-        [3.5, 1, -4.5],
+        [8.4, 5.7, -12.8],
+        [4.25, 0.97, -5.9],
       ],
       smart: [
         [9, 9, 13],
@@ -261,6 +293,7 @@ export class HouseScene {
   }
 
   handleSelect(event) {
+    this.camera.updateMatrixWorld();
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -276,25 +309,28 @@ export class HouseScene {
       while (object && !object.userData.info) object = object.parent;
       if (object?.userData.info) {
         const door = this.doors.find((door) => door.hinge === object);
-        if (door) {
+        if (door && !(this.gasActive && door === this.entryDoor)) {
           door.open = !door.open;
           door.blocked = false;
         }
         this.selectedInfo = object.userData.info;
-        this.refreshSelection();
+        this.refreshSelection(true);
         return;
       }
     }
   }
 
-  refreshSelection() {
+  refreshSelection(reveal = false) {
     if (!this.selectedInfo) return;
     const { name, description, status } = this.selectedInfo;
+    const door = this.doors.find((door) => door.hinge.userData.info === this.selectedInfo);
     this.onSelect?.({
       name,
       description,
       status: status?.() || '',
-      isDoor: this.doors.some((door) => door.hinge.userData.info === this.selectedInfo),
+      isDoor: !!door,
+      safety: inspectComponent(name, this.gasActive, door?.blocked),
+      reveal,
     });
   }
 
@@ -330,6 +366,7 @@ export class HouseScene {
     const dt = elapsed / steps;
     const visitor = this.walk.active ? this.camera.position : null;
     const before = this.selectedInfo?.status?.();
+    const exitBefore = this.entryDoor.status;
     for (let i = 0; i < steps; i++) {
       if (doorMoving)
         for (const door of this.doors) {
@@ -340,6 +377,11 @@ export class HouseScene {
       if (this.walk.active) this.keyboard.moveWalk(this.walk, dt);
     }
     if (before !== this.selectedInfo?.status?.()) this.refreshSelection();
+    if (this.gasActive && exitBefore !== this.entryDoor.status) {
+      this.route.visible = this.entryDoor.progress === 1;
+      this.onExitChange?.();
+      this.onResidentChange?.();
+    }
   }
 
   animate() {
@@ -353,6 +395,7 @@ export class HouseScene {
       if (previous !== this.resident.status) this.onResidentChange?.();
     }
     this.updateWindows(delta);
+    this.climateView?.update(delta);
     updateEffects(this, this.clock.elapsedTime);
     // Camera motion and light particles don't affect the directional shadow map.
     this.shadowAge += delta;
@@ -360,6 +403,7 @@ export class HouseScene {
     if (this.resident && this.shadowAge >= (moving ? 1 / 15 : 0.4))
       this.renderer.shadowMap.needsUpdate = true;
     if (this.renderer.shadowMap.needsUpdate) this.shadowAge = 0;
+    this.refreshGlass?.();
     this.renderer.render(this.scene, this.camera);
     this.updateFps(delta);
   }

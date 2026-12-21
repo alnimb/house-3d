@@ -4,7 +4,7 @@ import { FLOOR } from './modelKit.js';
 const EYE_HEIGHT = 1.6;
 
 // Use the actual two entrance treads, with a short transition at each edge.
-function floorHeight(x, z) {
+export function floorHeight(x, z) {
   if (z <= 4.58) return FLOOR;
   const step = (width, edge) =>
     (1 - THREE.MathUtils.smoothstep(Math.abs(x), width - 0.08, width + 0.08)) *
@@ -38,10 +38,12 @@ export class Walk {
     if (bounds.max.y > FLOOR + 0.1 && bounds.min.y < FLOOR + 1.8) this.obstacles.push(bounds);
   }
 
-  enter() {
+  enter(evacuating = false) {
     this.active = true;
-    this.camera.position.set(0, EYE_HEIGHT + floorHeight(0, 6.45), 6.45);
-    this.look.set(-0.13, 0, 0);
+    // Leave the end of the evacuation path free for the resident.
+    const x = evacuating ? 1.2 : 0;
+    this.camera.position.set(x, EYE_HEIGHT + floorHeight(x, 6.45), 6.45);
+    this.look.set(-0.13, evacuating ? 0.48 : 0, 0);
     this.camera.quaternion.setFromEuler(this.look);
   }
 

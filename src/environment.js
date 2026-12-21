@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { plantGarden } from './garden.js';
 import { slopeTop } from './modelKit.js';
 
 const grassY = -0.08;
@@ -15,43 +16,39 @@ export function buildEnvironment(house) {
   house.scene.fog = new THREE.Fog(0xe4ece6, 30, 65);
   createGround(house);
   createPath(house);
-  createTrees(house);
+  plantGarden(house, grassY);
   house.box(1.5, 0.24, 0.8, 0x899b7c, -pavingHalfWidth - 0.75, grassY + 0.12, 1.8);
   house.box(0.95, 0.18, 0.6, 0x9db58c, pavingHalfWidth + 0.475, grassY + 0.09, -2.1);
 }
 
 function skybox() {
-  const side = () => {
+  const face = () => {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 256;
-    const ctx = canvas.getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 256);
-    gradient.addColorStop(0, '#b7d2df');
-    gradient.addColorStop(0.52, '#dce9e6');
-    gradient.addColorStop(1, '#eff0e3');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 256, 256);
+    canvas.width = canvas.height = 128;
     return canvas;
   };
-  const cap = (color) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 16;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 16, 16);
-    return canvas;
-  };
-  const texture = new THREE.CubeTexture([
-    side(),
-    side(),
-    cap('#b7d2df'),
-    cap('#eff0e3'),
-    side(),
-    side(),
-  ]);
+  const side = face();
+  const texture = new THREE.CubeTexture([side, side, face(), face(), side, side]);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
   return texture;
+}
+
+export function paintSky(texture, zenith, horizon) {
+  const [side, , top, base] = texture.images;
+  const ctx = side.getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, side.height);
+  gradient.addColorStop(0, zenith);
+  gradient.addColorStop(0.52, horizon);
+  for (const [canvas, fill] of [
+    [side, gradient],
+    [top, zenith],
+    [base, horizon],
+  ]) {
+    const context = canvas.getContext('2d');
+    context.fillStyle = fill;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  texture.needsUpdate = true;
 }
 
 function createGround(house) {
@@ -94,50 +91,4 @@ function createPath(house) {
     },
   );
   slopeTop(path, (endY - pavingY) / length);
-}
-
-function createTrees(house) {
-  const trunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.12, 0.18, 1.2, 12),
-    house.mat(0x8c7655),
-    5,
-  );
-  const crowns = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 12, 8),
-    house.mat(0x779a72),
-    20,
-  );
-  trunks.castShadow = crowns.castShadow = trunks.receiveShadow = true;
-  const matrix = new THREE.Matrix4();
-  let trunk = 0,
-    crown = 0;
-  for (const [x, z, scale] of [
-    [-10, -7, 1],
-    [-10, 5, 0.82],
-    [10, 7, 1.1],
-    [10, -6, 0.9],
-    [-7, 9, 0.75],
-  ]) {
-    const baseY = groundHeightAt(x, z);
-    const height = 1.2 * scale;
-    trunks.setMatrixAt(
-      trunk++,
-      matrix.makeScale(scale, scale, scale).setPosition(x, baseY + height / 2, z),
-    );
-    for (const [dx, dy, dz, radius] of [
-      [0, 1.4, 0, 0.6],
-      [-0.35, 1.52, 0.1, 0.43],
-      [0.32, 1.56, -0.12, 0.45],
-      [0.03, 1.85, 0.05, 0.35],
-    ]) {
-      const r = radius * scale;
-      crowns.setMatrixAt(
-        crown++,
-        matrix
-          .makeScale(r, r, r)
-          .setPosition(x + dx * scale, baseY + (dy + 0.05) * scale, z + dz * scale),
-      );
-    }
-  }
-  house.scene.add(trunks, crowns);
 }

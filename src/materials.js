@@ -1,14 +1,14 @@
 import * as THREE from 'three';
+import { finishCanvas } from './finishes.js';
 
 // Small, deterministic textures keep the scene self-contained for the offline build.
 function surfaceCanvas(kind) {
+  if (['floor', 'plaster', 'weave'].includes(kind)) return finishCanvas(kind);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const colors = {
-    plaster: '#e9e5d9',
     oak: '#ba906d',
-    floor: '#d6b697',
     tile: '#d4ddda',
     paving: '#c8c5b9',
     grass: '#a8bc92',
@@ -17,8 +17,8 @@ function surfaceCanvas(kind) {
   ctx.fillStyle = colors[kind];
   ctx.fillRect(0, 0, 256, 256);
 
-  if (kind === 'floor' || kind === 'oak') {
-    const rows = kind === 'floor' ? 4 : 6;
+  if (kind === 'oak') {
+    const rows = 6;
     for (let row = 0; row < rows; row++) {
       const h = 256 / rows;
       ctx.fillStyle = row % 2 ? 'rgba(76, 48, 25, 0.08)' : 'rgba(255, 239, 205, 0.09)';
@@ -69,6 +69,7 @@ function surfaceCanvas(kind) {
 
 export function createMaterials(renderer) {
   const textures = new Map();
+  const canvases = new Map();
 
   function mat(color, opts = {}) {
     return new THREE.MeshStandardMaterial({ color, roughness: 0.82, ...opts });
@@ -77,7 +78,8 @@ export function createMaterials(renderer) {
   function surface(kind, repeatX = 1, repeatY = 1) {
     const key = `${kind}:${repeatX}:${repeatY}`;
     if (!textures.has(key)) {
-      const texture = new THREE.CanvasTexture(surfaceCanvas(kind));
+      if (!canvases.has(kind)) canvases.set(kind, surfaceCanvas(kind));
+      const texture = new THREE.CanvasTexture(canvases.get(kind));
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.repeat.set(repeatX, repeatY);

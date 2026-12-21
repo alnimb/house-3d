@@ -30,7 +30,15 @@ export function addDoor(house, kit, name, x, z, closedAngle, direction, entry = 
     }
   }
   const door = new SwingDoor(hinge, width, depth, closedAngle, direction);
-  house.tag(hinge, name, '单击门扇开关门，运动中再次单击可反向。', () => door.status);
+  if (entry) house.entryDoor = door;
+  house.tag(
+    hinge,
+    name,
+    entry
+      ? '连接客厅与室外。演练时自动开启并保持疏散出口畅通。'
+      : '分隔室内空间。单击门扇开关门，运动中再次单击可反向。',
+    () => door.status,
+  );
   house.doors.push(door);
 }
 

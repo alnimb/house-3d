@@ -26,7 +26,30 @@ export function modelKit(house) {
   house.scene.add(root);
   const plain = house.mat(0xffffff, { vertexColors: true });
   const oak = house.mat(0xffffff, { map: house.surface('oak') });
-  const plaster = house.mat(0xffffff, { map: house.surface('plaster') });
+  const lime = house.surface('plaster');
+  const plaster = house.mat(0xffffff, {
+    map: lime,
+    bumpMap: lime,
+    bumpScale: 0.012,
+    roughness: 0.94,
+  });
+  const wood = house.surface('floor');
+  const floorboards = house.mat(0xffffff, {
+    map: wood,
+    bumpMap: wood,
+    bumpScale: 0.014,
+    roughness: 0.5,
+  });
+  const weave = house.surface('weave');
+  const fabrics = new Map();
+  function cloth(color) {
+    if (!fabrics.has(color))
+      fabrics.set(
+        color,
+        house.mat(color, { map: weave, bumpMap: weave, bumpScale: 0.014, roughness: 0.99 }),
+      );
+    return fabrics.get(color);
+  }
   const glass = house.mat(0x97d4db, {
     transparent: true,
     opacity: 0.35,
@@ -46,6 +69,21 @@ export function modelKit(house) {
   }
   function shape(g, geo, color, x, y, z) {
     const mesh = new THREE.Mesh(geo, color.isMaterial ? color : plain);
+    // Project from architectural coordinates to keep a consistent scale at wall joints.
+    if (color === plaster || color === floorboards || mesh.material.map === weave) {
+      const { position: p, normal: n, uv } = geo.attributes;
+      const period = color === floorboards ? 2.4 : color === plaster ? 1.65 : 0.48;
+      for (let i = 0; i < p.count; i++) {
+        const px = p.getX(i) + x + g.position.x,
+          py = p.getY(i) + y,
+          pz = p.getZ(i) + z + g.position.z;
+        uv.setXY(
+          i,
+          (Math.abs(n.getX(i)) > 0.7 ? pz : px) / period,
+          (Math.abs(n.getY(i)) > 0.7 ? -pz : py) / period,
+        );
+      }
+    }
     if (mesh.material === plain) {
       const rgb = new THREE.Color(color);
       const colors = new THREE.BufferAttribute(
@@ -98,5 +136,20 @@ export function modelKit(house) {
       g.add(mesh);
     }
   }
-  return { root, group, item, box, round, oval, shape, oak, plaster, glass, ceramic, finish };
+  return {
+    root,
+    group,
+    item,
+    box,
+    round,
+    oval,
+    shape,
+    oak,
+    plaster,
+    glass,
+    ceramic,
+    finish,
+    cloth,
+    floorboards,
+  };
 }

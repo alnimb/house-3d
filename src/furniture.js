@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLOOR, walnut, charcoal, brass, ivory } from './modelKit.js';
 
 export function furnish(kit) {
-  const { item, box, round, oval, oak, ceramic, glass } = kit;
+  const { item, box, round, oval, oak, ceramic, glass, cloth } = kit;
   const sage = 0x59887c,
     linen = 0xefe3cb,
     rust = 0xc06d48;
@@ -47,7 +47,13 @@ export function furnish(kit) {
   }
   const rug = item('客厅地毯', '织物地毯划分客厅休闲区域。', -3.28, 2.4);
   box(rug, 0x92614a, 3.28, 0.012, 2.35, 0, 0.006, 0);
-  box(rug, linen, 3.21, 0.006, 2.28, 0, 0.015, 0);
+  box(rug, cloth(linen), 3.21, 0.006, 2.28, 0, 0.015, 0);
+  for (const end of [-1, 1]) {
+    for (let i = -28; i <= 28; i++)
+      box(rug, linen, 0.024, 0.007, 0.092, i * 0.055, 0.006, end * 1.21);
+    box(rug, sage, 3.02, 0.002, 0.025, 0, 0.019, end * 1.04);
+    box(rug, rust, 3.02, 0.002, 0.009, 0, 0.019, end * 0.996);
+  }
   for (const i of [-1, 1]) {
     box(rug, rust, 0.033, 0.003, 2.28, i * 1.5, 0.0195, 0);
     for (let j = -4; j <= 4; j++)
@@ -59,14 +65,14 @@ export function furnish(kit) {
   box(sofa, 0x365c53, 2.96, 0.18, 1, 0, 0.23, 0, 0.064);
   box(sofa, sage, 2.94, 0.65, 0.2, 0, 0.57, -0.4, 0.075);
   for (const x of [-0.86, 0, 0.86]) {
-    box(sofa, 0x74a293, 0.85, 0.19, 0.77, x, 0.405, 0.11, 0.08);
-    box(sofa, 0x629385, 0.85, 0.54, 0.23, x, 0.72, -0.185, 0.1).rotation.x = -0.16;
+    box(sofa, cloth(0x74a293), 0.85, 0.19, 0.77, x, 0.405, 0.11, 0.08);
+    box(sofa, cloth(0x629385), 0.85, 0.54, 0.23, x, 0.72, -0.185, 0.1).rotation.x = -0.16;
   }
   for (const i of [-1, 1]) {
     box(sofa, sage, 0.2, 0.46, 0.86, i * 1.39, 0.45, 0.065, 0.075);
     box(
       sofa,
-      i === 1 ? rust : 0xf4d6a2,
+      cloth(i === 1 ? rust : 0xf4d6a2),
       0.45,
       0.45,
       0.2,
@@ -76,7 +82,26 @@ export function furnish(kit) {
       0.098,
     ).rotation.set(-0.23, -i * 0.31, i * 0.26);
   }
-  const coffee = item('双层圆茶几', '高低错落的木质圆桌。', -3.36, 2.42);
+  // A woven throw follows the seat, rounded lip and front of the sofa.
+  const throwGeo = new THREE.PlaneGeometry(0.54, 1.0, 32, 40);
+  const pos = throwGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      t = 0.5 - pos.getY(i);
+    const depth = 0.012 * Math.cos(x * 55 + t * 1.6) + 0.007 * Math.sin(x * 28);
+    const bend = Math.min(Math.PI / 2, Math.max(0, (t - 0.42) / 0.088));
+    pos.setXYZ(
+      i,
+      x,
+      0.518 - 0.088 * (1 - Math.cos(bend)) + depth * Math.cos(bend) - Math.max(0, t - 0.558) * 0.72,
+      0.015 + Math.min(0.42, t) + 0.088 * Math.sin(bend) + depth * Math.sin(bend),
+    );
+  }
+  throwGeo.computeVertexNormals();
+  const throwMaterial = cloth(0xe0a06c).clone();
+  throwMaterial.side = THREE.DoubleSide;
+  kit.shape(sofa, throwGeo, throwMaterial, 0.52, 0, 0);
+  const coffee = item('双层圆茶几', '木质圆桌上摆放书本、咖啡和花瓶。', -3.36, 2.42);
   for (const [x, z, r, h] of [
     [-0.24, 0, 0.53, 0.4],
     [0.5, 0.23, 0.32, 0.31],
@@ -88,6 +113,15 @@ export function furnish(kit) {
   }
   box(coffee, 0x384e55, 0.26, 0.04, 0.2, -0.34, 0.42, 0).rotation.y = 0.15;
   round(coffee, ceramic, 0.062, 0.12, -0.02, 0.46, 0.12);
+  round(coffee, 0x59321c, 0.05, 0.002, -0.02, 0.521, 0.12);
+  box(coffee, linen, 0.235, 0.026, 0.18, -0.34, 0.455, 0).rotation.y = 0.15;
+  box(coffee, rust, 0.25, 0.008, 0.19, -0.34, 0.472, 0).rotation.y = 0.15;
+  oval(coffee, 0xc68558, 0.086, 0.09, 0.086, 0.5, 0.398, 0.23);
+  round(coffee, 0xc68558, 0.041, 0.085, 0.5, 0.5, 0.23, 0.033);
+  for (const i of [-1, 0, 1]) {
+    round(coffee, 0x537355, 0.005, 0.23, 0.5 + i * 0.03, 0.641, 0.23).rotation.z = -i * 0.26;
+    oval(coffee, i ? 0xefcd89 : ivory, 0.043, 0.056, 0.042, 0.5 + i * 0.06, 0.76, 0.23);
+  }
   const tv = item('电视与收纳柜', '电视下方的矮柜用于收纳影音设备。', -3.28, 4.13);
   tv.rotation.y = Math.PI;
   cabinet(tv, 0, 0, 2.48, 0.46, 0.49, 4, oak);
@@ -106,8 +140,12 @@ export function furnish(kit) {
     box(bed, 0xb68563, 0.86, 0.61, 0.115, x, 0.67, -1, 0.053);
     box(bed, ivory, 0.76, 0.18, 0.44, x, 0.6, -0.68, 0.09).rotation.x = 0.16;
   }
-  box(bed, 0xe6dbca, 1.92, 0.155, 1.54, 0, 0.572, 0.32, 0.075);
-  box(bed, 0x6d938f, 1.95, 0.065, 0.47, 0, 0.673, 0.68, 0.03);
+  box(bed, cloth(0xe6dbca), 1.92, 0.155, 1.54, 0, 0.572, 0.32, 0.075);
+  box(bed, cloth(0x6d938f), 1.95, 0.065, 0.47, 0, 0.673, 0.68, 0.03);
+  for (const x of [-0.44, 0.44])
+    box(bed, cloth(0x9cb1a2), 0.66, 0.22, 0.24, x, 0.747, -0.425, 0.095).rotation.x = -0.35;
+  for (const dz of [-0.17, -0.14, 0.14, 0.17])
+    box(bed, ivory, 1.89, 0.003, 0.011, 0, 0.706, 0.68 + dz);
   for (const x of [-1.36, 1.36]) {
     const night = item('床头柜', '木饰面收纳柜与黄铜台灯。', -3.76 + x, -3.56);
     cabinet(night, 0, 0, 0.58, 0.49, 0.54, 1, oak);
@@ -136,7 +174,7 @@ export function furnish(kit) {
   round(side, rust, 0.185, 0.02, 0.15, 1.78, -0.2).rotation.x = Math.PI / 2;
   oval(side, sage, 0.39, 0.15, 0.018, -0.085, 1.49, -0.192);
 
-  const kitchen = item('厨房操作台', '分区橱柜与双眼灶台，左侧为燃气阀门。', 3.86, -4);
+  const kitchen = item('厨房操作台', '双眼灶台用于燃气烹饪，左侧阀门控制供气。', 3.86, -4);
   cabinet(kitchen, 0, 0, 3.74, 0.84, 0.74, 6, 0x78958c);
   box(kitchen, ceramic, 3.8, 0.06, 0.8, 0, 0.87, 0, 0.016);
   box(kitchen, charcoal, 1.2, 0.023, 0.56, -0.1, 0.912, 0, 0.01);
