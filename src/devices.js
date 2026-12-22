@@ -3,6 +3,7 @@ import { slopeTop, walnut } from './modelKit.js';
 import { groundHeightAt } from './environment.js';
 
 export function buildDevices(house) {
+  createBathroomVent(house);
   const vent = house.tag(
     house.box(1.12, 0.36, 0.23, 0xf4f6ee, 0.23, 2.48, -4.3),
     '过滤新风机',
@@ -16,6 +17,51 @@ export function buildDevices(house) {
   createSmartLights(house);
   createCurtains(house);
   createSolarSystem(house);
+}
+
+function createBathroomVent(house) {
+  const fan = new THREE.Group();
+  fan.position.set(4.72, 2.37, 4.42);
+  const housing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.205, 0.205, 0.065, 24),
+    house.mat(0xf1eee2, { roughness: 0.5 }),
+  );
+  housing.rotation.x = Math.PI / 2;
+  fan.add(housing);
+  const grille = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.158, 0.158, 0.012, 24),
+    house.mat(0x40575a, { roughness: 0.72 }),
+  );
+  grille.rotation.x = Math.PI / 2;
+  grille.position.z = 0.038;
+  fan.add(grille);
+  const blades = new THREE.Group();
+  blades.position.z = 0.052;
+  for (let i = 0; i < 5; i++) {
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.026, 0.125, 0.012),
+      house.mat(0xb8d1ce, { roughness: 0.65 }),
+    );
+    blade.position.y = 0.07;
+    blade.rotation.z = (i * Math.PI * 2) / 5;
+    blades.add(blade);
+  }
+  fan.add(blades);
+  const led = new THREE.Mesh(
+    new THREE.SphereGeometry(0.018, 10, 8),
+    house.mat(0x4d9d82, { emissive: 0x134c38, emissiveIntensity: 0.35 }),
+  );
+  led.position.set(0.12, -0.13, 0.06);
+  fan.add(led);
+  house.scene.add(fan);
+  house.bathVent = house.tag(
+    fan,
+    '卫生间排风扇',
+    '小窗辅助自然通风，排风扇在开窗或湿度偏高时运行。',
+    () => (house.bathVentActive ? '运行中' : '待机'),
+  );
+  house.bathVentFan = blades;
+  house.bathVentLed = led;
 }
 
 function createGasDevices(house) {

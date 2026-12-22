@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { syncLandscapeLighting } from './landscape.js';
 import { paintSky } from './environment.js';
 
 export function createLighting(house) {
@@ -59,6 +60,7 @@ export function finishLighting(house) {
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 128, 128);
   const map = new THREE.CanvasTexture(canvas);
+  house.haloMap = map;
   house.halos = house.lightFixtures.map((lamp, i) => {
     const sprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
@@ -81,6 +83,14 @@ export function updateLamps(house) {
   const movie = house.smartMode === 'movie';
   const dim = 1 - house.daylight;
   house.pathLamps.emissiveIntensity = 0.06 + dim * 2.6;
+  const upper = home ? 1 : movie ? 0.33 : 0;
+  house.secondFloorLight.intensity = house.secondFloor.visible ? upper * (1.2 + 16 * dim) : 0;
+  house.upperLamp.emissiveIntensity = upper * (0.12 + 2.8 * dim);
+  house.upperGlass.emissive.setHex(0xffaa54);
+  house.upperGlass.emissiveIntensity = 0.58 * upper * dim * dim;
+  house.trimLamp.emissiveIntensity = 3.8 * dim * dim;
+  house.wallWash.opacity = 0.88 * dim * dim;
+  house.wallWash.visible = dim > 0.1;
   house.porchLight.intensity = 6.2 * dim * dim;
   house.livingLight.intensity = home ? 0.82 + 4.3 * dim : movie ? 0.65 + 0.58 * dim : 0;
   house.bedroomLight.intensity = home ? 0.52 + 2.8 * dim : movie ? 0.16 + 0.25 * dim : 0;
@@ -118,13 +128,18 @@ export function updateSunHour(house, hour, weather) {
   ambient.groundColor.setHex(0x655574).lerp(new THREE.Color(0xdcc4a9), day);
   ambient.intensity = 0.56 + day * (cloud ? 1.03 : 0.52);
   const zenith = new THREE.Color(0x071534)
-    .lerp(new THREE.Color(cloud ? 0xabbacc : 0x609ddb), day)
+    .lerp(new THREE.Color(cloud ? 0xabbacc : 0x508fd0), day)
     .lerp(new THREE.Color(0x716494), twilight * 0.62);
   scene.fog.color
     .setHex(0x1b3052)
-    .lerp(new THREE.Color(0xe0ebf2), day)
+    .lerp(new THREE.Color(0xc6e1f0), day)
     .lerp(new THREE.Color(0xffad6b), twilight * 0.9);
   paintSky(scene.background, zenith.getStyle(), scene.fog.color.getStyle());
+  if (house.scene.fog) {
+    house.scene.fog.near = day ? 29 : 22;
+    house.scene.fog.far = day ? 92 : 78;
+  }
   house.renderer.toneMappingExposure = 1.17 - 0.09 * day;
+  syncLandscapeLighting(house);
   updateLamps(house);
 }

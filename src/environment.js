@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBackdrop } from './landscape.js';
 import { plantGarden } from './garden.js';
 import { slopeTop } from './modelKit.js';
 
@@ -16,9 +17,76 @@ export function buildEnvironment(house) {
   house.scene.fog = new THREE.Fog(0xe4ece6, 30, 65);
   createGround(house);
   createPath(house);
-  plantGarden(house, grassY);
+  createBoundaryWall(house);
+  // Reserve the path-lamp material before the lighting pass. The heavy garden
+  // instancing can then wait until the first usable frame has appeared.
+  house.pathLamps = house.mat(0xffefbf, { emissive: 0xffbc58 });
+  const populateGarden = () => {
+    plantGarden(house, grassY);
+    createBackdrop(house, grassY);
+    house.renderer.shadowMap.needsUpdate = true;
+  };
+  if (typeof window.requestIdleCallback === 'function')
+    window.requestIdleCallback(populateGarden, { timeout: 700 });
+  else setTimeout(populateGarden, 80);
   house.box(1.5, 0.24, 0.8, 0x899b7c, -pavingHalfWidth - 0.75, grassY + 0.12, 1.8);
   house.box(0.95, 0.18, 0.6, 0x9db58c, pavingHalfWidth + 0.475, grassY + 0.09, -2.1);
+}
+
+function createBoundaryWall(house) {
+  const wallColor = 0xc9c9b9;
+  const capColor = 0x8b8172;
+  const height = 1.28;
+  const y = grassY + height / 2;
+  const sideX = 9.35;
+  const frontZ = 7.2;
+  const backZ = -7.2;
+  const sideLength = 14.55;
+  const frontSegment = 6.95;
+
+  // Three sides create a clear property boundary while the front gate stays open
+  // for the camera path and the evacuation demonstration.
+  house.box(0.22, height, sideLength, wallColor, -sideX, y, 0, {
+    roughness: 0.9,
+  });
+  house.box(0.22, height, sideLength, wallColor, sideX, y, 0, {
+    roughness: 0.9,
+  });
+  house.box(2 * sideX, height, 0.22, wallColor, 0, y, backZ, {
+    roughness: 0.9,
+  });
+  house.box(frontSegment, height, 0.22, wallColor, -(sideX - frontSegment / 2), y, frontZ, {
+    roughness: 0.9,
+  });
+  house.box(frontSegment, height, 0.22, wallColor, sideX - frontSegment / 2, y, frontZ, {
+    roughness: 0.9,
+  });
+
+  for (const [x, z] of [
+    [-sideX, 0],
+    [sideX, 0],
+    [-3.45, frontZ],
+    [3.45, frontZ],
+  ]) {
+    house.box(0.38, 1.68, 0.38, capColor, x, grassY + 0.84, z, {
+      roughness: 0.82,
+    });
+  }
+  const gate = house.tag(
+    house.box(5.1, 1.1, 0.08, 0x665447, 0, grassY + 0.55, frontZ - 0.02, {
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.72,
+    }),
+    '庭院入口围墙',
+    '住宅庭院围墙与开放式入口，围合庭院并保持消防疏散通道畅通。',
+    () => '正常',
+  );
+  gate.castShadow = false;
+  for (const x of [-2.28, -1.52, -0.76, 0, 0.76, 1.52, 2.28])
+    house.box(0.05, 0.86, 0.12, 0x3f4b46, x, grassY + 0.5, frontZ - 0.09, {
+      roughness: 0.7,
+    });
 }
 
 function skybox() {
@@ -38,7 +106,8 @@ export function paintSky(texture, zenith, horizon) {
   const ctx = side.getContext('2d');
   const gradient = ctx.createLinearGradient(0, 0, 0, side.height);
   gradient.addColorStop(0, zenith);
-  gradient.addColorStop(0.52, horizon);
+  gradient.addColorStop(0.31, zenith);
+  gradient.addColorStop(0.54, horizon);
   for (const [canvas, fill] of [
     [side, gradient],
     [top, zenith],
@@ -52,7 +121,7 @@ export function paintSky(texture, zenith, horizon) {
 }
 
 function createGround(house) {
-  const grass = house.box(140, 0.16, 140, 0xffffff, 0, grassY - 0.08, 0, {
+  const grass = house.box(140, 0.16, 140, 0xd4e6be, 0, grassY - 0.08, 0, {
     map: house.surface('grass', 50, 50),
   });
   const paving = house.box(

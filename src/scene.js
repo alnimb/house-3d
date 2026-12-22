@@ -14,6 +14,7 @@ import { createLighting, finishLighting, updateSunHour, updateLamps } from './li
 import { bakeContacts } from './contacts.js';
 import { createReflections } from './reflections.js';
 import { createEffects, updateEffects } from './effects.js';
+import { buildSecondFloor } from './secondFloor.js';
 import { inspectComponent } from './safety.js';
 
 const WINDOW_ANGLE = THREE.MathUtils.degToRad(20);
@@ -76,12 +77,13 @@ export class HouseScene {
     this.setGasLeak(false);
     this.setAirflow(false);
     this.setSolarPower(0);
-    this.setRoofVisible(false);
+    this.setRoofVisible(true);
 
     this.walk.bind(this.renderer.domElement, (event) => this.handleSelect(event));
     this.keyboard.bind(() => this.walk.active);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
+    this.resize();
     this.animate();
   }
 
@@ -91,6 +93,9 @@ export class HouseScene {
 
     const kit = modelKit(this);
     buildHouse(this, kit);
+    // Build the envelope before the first render, including its visible roof.
+    this.secondFloor = buildSecondFloor(this, kit);
+    // Upper furniture and partitions register separate bounds before batching.
     this.walk.addStructure(kit.root);
     const start = kit.root.children.length;
     furnish(kit);
@@ -101,16 +106,30 @@ export class HouseScene {
     const loaded = () => {
       this.renderer.shadowMap.needsUpdate = true;
     };
-    buildCharacters(this).then(loaded);
     buildDevices(this);
     finishLighting(this);
     this.walk.addObstacle(this.lightFixtures[0]);
     createEffects(this);
-    loadObjChair(this).then(() => {
-      bakeContacts(this, kit.root);
-      this.refreshGlass = createReflections(this, kit.root, kit.glass);
-      loaded();
-    });
+    const loadOptionalModels = () => {
+      buildCharacters(this).then(loaded);
+      loadObjChair(this).then(() => {
+        const finishVisualEnhancements = () => {
+          bakeContacts(this, kit.root);
+          this.refreshGlass = createReflections(this, kit.root, kit.glass);
+          loaded();
+        };
+        // Let the first usable frame appear before the contact-shadow canvas and
+        // glass reflection probes do their CPU work.
+        if (typeof window.requestIdleCallback === 'function')
+          window.requestIdleCallback(finishVisualEnhancements, { timeout: 900 });
+        else setTimeout(finishVisualEnhancements, 120);
+      });
+    };
+    // Brian and the imported chair are optional presentation assets. Loading
+    // them after the first frame keeps the controls responsive on slower disks.
+    // A fixed short delay gives the browser a guaranteed paint opportunity.
+    // requestIdleCallback may run before the first frame on an otherwise idle page.
+    setTimeout(loadOptionalModels, 3000);
   }
 
   box(w, h, d, color, x, y, z, opts = {}) {
@@ -144,10 +163,18 @@ export class HouseScene {
 
   setRoofVisible(visible) {
     if (this.roofVisible === visible) return;
-    this.roof.visible = visible || this.walk.active;
-    this.renderer.shadowMap.needsUpdate = true;
     this.roofVisible = visible;
-    if (this.resizeObserver) this.focus(this.feature ?? 'overview');
+    this.focus(this.feature ?? 'overview');
+  }
+
+  updateFloors() {
+    const exterior = this.roofVisible || this.walk.active;
+    const showUpper = exterior || this.feature === 'overview' || this.feature === 'second';
+    this.roof.visible = exterior;
+    this.upperWalls.visible = showUpper;
+    this.secondFloor.visible = showUpper;
+    if (this.daylight !== undefined) updateLamps(this);
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   setWalking(active) {
@@ -161,8 +188,7 @@ export class HouseScene {
       this.walk.active = false;
       this.controls.reset();
     }
-    this.roof.visible = active || this.roofVisible;
-    this.renderer.shadowMap.needsUpdate = true;
+    this.updateFloors();
     this.resize();
   }
 
@@ -192,6 +218,14 @@ export class HouseScene {
 
   setAirflow(open) {
     this.airflowOpen = open;
+    this.upstairsFanLed.color.setHex(open ? 0x7ec8d1 : 0xf3f2ea);
+    this.upstairsFanLed.emissive.setHex(open ? 0x196a72 : 0x000000);
+    this.bathVentActive = open;
+    if (this.bathVentFan) this.bathVentFan.visible = open;
+    if (this.bathVentLed) {
+      this.bathVentLed.material.emissive.setHex(open ? 0x00d48c : 0x134c38);
+      this.bathVentLed.material.emissiveIntensity = open ? 1.6 : 0.35;
+    }
   }
 
   get windowStatus() {
@@ -254,16 +288,25 @@ export class HouseScene {
 
   focus(feature) {
     this.feature = feature;
+    this.updateFloors();
     if (this.walk.active) return;
     this.keyboard.clear();
     const views = {
       exterior: [
-        [9, 7.1, 19],
-        [0, 1.55, 0],
+        [-9.2, 10, 21.5],
+        [0, 2.94, 0.8],
       ],
       overview: [
-        [6, 14, 14],
-        [0, 0.25, 0],
+        [5.6, 19, 16],
+        [0, 3.65, 0.5],
+      ],
+      first: [
+        [4, 14, 13],
+        [0, 0.5, 0.35],
+      ],
+      second: [
+        [2.3, 22.8, 10.8],
+        [0, 4.05, 0.35],
       ],
       safety: [
         [3.6, 7, 2.7],
@@ -301,7 +344,7 @@ export class HouseScene {
     const hits = this.raycaster.intersectObjects(this.selectables, true);
     for (const hit of hits) {
       let object = hit.object;
-      let hidden = false;
+      let hidden = !object.visible;
       object.traverseAncestors((parent) => {
         if (!parent.visible) hidden = true;
       });
@@ -364,7 +407,7 @@ export class HouseScene {
     const steps = Math.ceil(elapsed * 60);
     if (!steps) return;
     const dt = elapsed / steps;
-    const visitor = this.walk.active ? this.camera.position : null;
+    const visitor = this.walk.groundVisitor;
     const before = this.selectedInfo?.status?.();
     const exitBefore = this.entryDoor.status;
     for (let i = 0; i < steps; i++) {
@@ -391,7 +434,7 @@ export class HouseScene {
     this.updateMovement(delta);
     if (this.resident) {
       const previous = this.resident.status;
-      this.resident.update(delta, this.walk.active ? this.camera.position : null, this.walk.radius);
+      this.resident.update(delta, this.walk.groundVisitor, this.walk.radius);
       if (previous !== this.resident.status) this.onResidentChange?.();
     }
     this.updateWindows(delta);

@@ -1,20 +1,21 @@
-import * as THREE from 'three';
 import { addDoor } from './doors.js';
 import { rooms } from './climate.js';
 import { FLOOR, walnut, charcoal, ivory } from './modelKit.js';
+
+export const GROUND_HEIGHT = 2.7;
 
 export function buildHouse(house, kit) {
   const { group, item, box, oak, plaster, glass } = kit;
   const shell = item(
     '住宅主体',
-    '12 × 9 米单层住宅，室内净高 2.7 米。入口通往客餐厅，两侧分别连接卧室和厨卫空间。',
+    '两层住宅，一楼净高 2.7 米，二楼净高 3.2 米。入口通往客餐厅，两侧分别连接卧室和厨卫空间。',
     0,
     0,
   );
-  const top = 2.7;
-  const roof = (house.roof = item(
-    '屋顶与外立面',
-    '深色金属屋面与挑檐，隐藏屋顶可查看各房间的内部布置。',
+  const top = GROUND_HEIGHT;
+  const upperWalls = (house.upperWalls = item(
+    '一楼墙体与门廊',
+    '外墙、门廊和室内隔墙的上半部。',
     0,
     0,
   ));
@@ -42,7 +43,7 @@ export function buildHouse(house, kit) {
   }
   function cut(a, b, z, h) {
     wall(shell, a, b, 0, h, z);
-    wall(roof, a, b, h, top - h, z);
+    wall(upperWalls, a, b, h, top - h, z);
   }
   function windowUnit(x, z, w, sill, head, name, outward = 0) {
     const h = head - sill;
@@ -86,18 +87,23 @@ export function buildHouse(house, kit) {
   cut(-6.08, -0.68, 4.5, 0.6);
   cut(0.68, 3.2, 4.5, 0.6);
   cut(4.9, 6.08, 4.5, 0.6);
-  wall(shell, 3.2, 4.9, 0, 0.6, 4.5);
-  wall(roof, 3.2, 4.9, 0.6, 1.05, 4.5);
-  wall(roof, 3.2, 4.9, 2.3, 0.4, 4.5);
-  const highWindow = windowUnit(4.05, 4.5, 1.7, 1.65, 2.3, '卫浴高窗');
-  roof.add(highWindow.parent);
+  // Match the bathroom opening to its smaller privacy window.
+  const bathLeft = 4.08 - 1.05 / 2,
+    bathRight = 4.08 + 1.05 / 2;
+  cut(3.2, bathLeft, 4.5, 0.6);
+  cut(bathRight, 4.9, 4.5, 0.6);
+  wall(shell, bathLeft, bathRight, 0, 0.6, 4.5);
+  wall(upperWalls, bathLeft, bathRight, 0.6, 1.02, 4.5);
+  wall(upperWalls, bathLeft, bathRight, 2.18, top - 2.18, 4.5);
+  const highWindow = windowUnit(4.08, 4.5, 1.05, 1.62, 2.18, '卫生间小窗');
+  upperWalls.add(highWindow.parent);
 
   const windowZ = 2.46;
   const width = 2.5;
   house.livingWindow = windowUnit(-6, windowZ, width, 0.6, 2.22, '客厅窗户', 1);
   house.livingWindow.parent.rotation.y = -Math.PI / 2;
   box(shell, plaster, 0.16, 0.6, width, -6, 0.3, windowZ);
-  box(roof, plaster, 0.16, top - 2.22, width, -6, (top + 2.22) / 2, windowZ);
+  box(upperWalls, plaster, 0.16, top - 2.22, width, -6, (top + 2.22) / 2, windowZ);
   for (const [x, back, front, h] of [
     [-6, -4.42, windowZ - width / 2, 1.45],
     [-6, windowZ + width / 2, 4.42, 1.45],
@@ -105,11 +111,11 @@ export function buildHouse(house, kit) {
   ]) {
     const z = (back + front) / 2;
     box(shell, plaster, 0.16, h, front - back, x, h / 2, z);
-    box(roof, plaster, 0.16, top - h, front - back, x, (top + h) / 2, z);
+    box(upperWalls, plaster, 0.16, top - h, front - back, x, (top + h) / 2, z);
   }
   for (const x of [-6, 6]) {
     for (const z of [-4.34, 4.34])
-      box(roof, walnut, 0.08, top, 0.25, x + Math.sign(x) * 0.12, top / 2, z);
+      box(upperWalls, walnut, 0.08, top, 0.25, x + Math.sign(x) * 0.12, top / 2, z);
   }
   // Keep the kitchen passage open. Both internal leaves swing clear of furniture.
   for (const [x, back, front, h] of [
@@ -118,12 +124,12 @@ export function buildHouse(house, kit) {
     [1.8, 1.18, 4.42, 0.82],
   ]) {
     box(shell, plaster, 0.12, h, front - back, x, h / 2, (back + front) / 2);
-    box(roof, plaster, 0.12, top - h, front - back, x, (h + top) / 2, (back + front) / 2);
+    box(upperWalls, plaster, 0.12, top - h, front - back, x, (h + top) / 2, (back + front) / 2);
     const z = front < 0 ? -0.6 : 0.62;
-    const frame = x < 0 || z > 0 ? shell : roof;
+    const frame = x < 0 || z > 0 ? shell : upperWalls;
     const backEdge = front < 0 ? front : 0.06;
     const frontEdge = front < 0 ? -0.06 : back;
-    box(roof, plaster, 0.12, 0.54, frontEdge - backEdge, x, 2.43, (backEdge + frontEdge) / 2);
+    box(upperWalls, plaster, 0.12, 0.54, frontEdge - backEdge, x, 2.43, (backEdge + frontEdge) / 2);
     const left = z - 0.495,
       right = z + 0.495;
     box(frame, walnut, 0.16, 2.16, left - backEdge, x, 1.08, (left + backEdge) / 2);
@@ -137,13 +143,13 @@ export function buildHouse(house, kit) {
     [1.74, 5.92, 1.62],
   ]) {
     wall(shell, a, b, 0, h, 0, 0.12);
-    wall(roof, a, b, h, top - h, 0, 0.12);
+    wall(upperWalls, a, b, h, top - h, 0, 0.12);
   }
-  const entry = group(0, 0, 4.5, roof);
-  wall(roof, -0.68, 0.68, 2.3, 0.4, 4.5);
+  const entry = group(0, 0, 4.5, upperWalls);
+  wall(upperWalls, -0.68, 0.68, 2.3, 0.4, 4.5);
   for (const x of [-0.635, 0.635]) box(shell, charcoal, 0.09, 2.282, 0.22, x, 1.159, 4.5);
   box(shell, charcoal, 1.18, 0.008, 0.22, 0, 2.296, 4.5);
-  addDoor(house, kit, '入户门', -0.582, 4.455, 0, 1, true);
+  addDoor(house, kit, '入户门', 0.582, 4.545, Math.PI, -1, true);
   box(entry, charcoal, 2.55, 0.11, 1.23, 0, 2.44, 0.68);
   box(entry, oak, 2.43, 0.035, 1.12, 0, 2.368, 0.68);
   box(shell, 0xb8ac98, 2.4, 0.115, 1.24, 0, -0.1725, 5.2);
@@ -153,11 +159,11 @@ export function buildHouse(house, kit) {
   // The triptych and the entrance trim disappear with the upper walls in cutaway mode.
   for (const sign of [-1, 1]) {
     for (let i = 0; i < 12; i++)
-      box(roof, oak, 0.061, 2.67, 0.055, sign * (0.74 + i * 0.086), 1.35, 4.608);
-    box(roof, walnut, 4.27, 0.13, 0.036, sign * 3.87, 0.08, 4.6);
+      box(upperWalls, oak, 0.061, 2.67, 0.055, sign * (0.74 + i * 0.086), 1.35, 4.608);
+    box(upperWalls, walnut, 4.27, 0.13, 0.036, sign * 3.87, 0.08, 4.6);
   }
   for (const [index, x] of [-4.1, -3.28, -2.46].entries()) {
-    const art = group(x, 1.73, 0.085, roof);
+    const art = group(x, 1.73, 0.085, upperWalls);
     box(art, walnut, 0.71, 0.91, 0.05, 0, 0, 0);
     box(art, ivory, 0.657, 0.86, 0.012, 0, 0, 0.03);
     const tones = [0x73978b, 0xcc754c, 0xc79d5c];
@@ -174,24 +180,4 @@ export function buildHouse(house, kit) {
     box(shell, trim, 4.04, 0.095, 0.022, 3.88, 0.0475, side * 0.071);
   }
   box(shell, trim, 11.8, 0.095, 0.022, 0, 0.0475, -4.409);
-  box(roof, plaster, 11.83, 0.018, 8.83, 0, top - 0.009, 0);
-  box(roof, walnut, 12.75, 0.12, 9.92, 0, top + 0.06, 0);
-  const pitch = Math.atan2(1.4, 4.96);
-  const length = Math.hypot(1.4, 4.96);
-  for (const sign of [-1, 1]) {
-    const slope = group(0, top + 0.82, sign * 2.48, roof);
-    slope.rotation.x = sign * pitch;
-    box(slope, 0x3c5156, 12.85, 0.1, length, 0, 0, 0);
-    for (let i = -13; i <= 13; i++) box(slope, 0x607479, 0.032, 0.035, length, i * 0.48, 0.065, 0);
-  }
-  box(roof, 0x263a40, 12.9, 0.115, 0.19, 0, top + 1.55, 0);
-  const triangle = new THREE.Shape();
-  triangle.moveTo(-4.96, 0);
-  triangle.lineTo(4.96, 0);
-  triangle.lineTo(0, 1.4);
-  triangle.closePath();
-  for (const x of [-6.08, 5.92]) {
-    const end = new THREE.ExtrudeGeometry(triangle, { depth: 0.16, bevelEnabled: false });
-    kit.shape(roof, end, plaster, x, top + 0.12, 0).rotation.y = Math.PI / 2;
-  }
 }

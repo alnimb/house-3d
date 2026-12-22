@@ -13,7 +13,7 @@ const state = {
   gasLeak: false,
   windowOpen: false,
   smartMode: 'home',
-  roofVisible: false,
+  roofVisible: true,
 };
 
 const featureLabels = {
@@ -140,13 +140,18 @@ function updateRoofButton() {
   roof.setAttribute('aria-pressed', String(scene.roof.visible));
 }
 
+scene.walk.onLevelChange = updateHints;
 function updateHints() {
   const walking = scene.walk.active;
   document.querySelector('#stage-label').textContent = walking
-    ? '第一人称漫游'
+    ? '第一人称 · ' + { ground: '一楼', stairs: '楼梯', upper: '二楼' }[scene.walk.level]
     : featureLabels[state.feature];
   document.querySelector('#scene-hint').textContent = walking
-    ? 'WASD 移动 · 拖动转头 · 单击开关门 · Esc 退出'
+    ? {
+        ground: '单击开门 · 进门左转上楼 · WASD 移动',
+        stairs: '沿扶手走到平台 · 拖动转头',
+        upper: '沿原楼梯下楼 · 起居厅通往阳台',
+      }[scene.walk.level]
     : state.feature === 'overview'
       ? '拖动场景以观察住宅布局'
       : `当前演示：${featureLabels[state.feature]}`;
@@ -180,7 +185,7 @@ function setWalking(active) {
   walkButton.textContent = active ? '退出漫游' : '第一人称漫游';
   walkButton.setAttribute('aria-pressed', String(active));
   navControls.textContent = active
-    ? '单击门扇开关门。W / S 前进后退，A / D 左右平移。按住鼠标左键拖动转头，Esc 退出。'
+    ? '单击开门，进门左转沿楼梯上楼，原路可下楼。W / S 前进后退，A / D 左右平移。按住鼠标左键拖动转头，Esc 退出。'
     : orbitTip;
   updateHints();
   updateRoofButton();
@@ -252,7 +257,13 @@ function panelHtml() {
     <div class="section-label">居民 Brian · <span id="resident-status" role="status"></span></div>
     <button class="action-button secondary" type="button" data-action="resident" disabled>加载人物中</button>
     <div class="section-label">场景概览</div>
-    <div class="metric-grid">${metric('室内空间', '5', '个主要区域')}${metric('交互演示', '4', '类功能')}${metric('当前时间', `${state.hour}:00`)}${metric('太阳能', scene.energyPower.toFixed(1), 'kW')}</div>
+    <div class="metric-grid">${metric('建筑楼层', '2', '层住宅')}${metric('占地面积', '147', 'm²')}${metric('交互演示', '4', '类功能')}${metric('当前时间', `${state.hour}:00`)}</div>
+    <div class="section-label">二层空间</div>
+    <ul class="status-list">${status('一楼', '客厅 · 餐厅 · 厨房 · 卫生间')}${status('二楼', '主卧 · 书房 · 起居厅 · 卫生间')}${status('户外', '阳台 · 庭院 · 光伏屋顶')}</ul>
+    <div class="segmented">
+      <button type="button" data-action="focus-first-floor">查看一楼视角</button>
+      <button type="button" data-action="focus-second-floor">查看二楼视角</button>
+    </div>
     <div class="section-label">推荐演示顺序</div>
     <ul class="status-list">${status('01 安全', '报警与自动关阀')}${status('02 舒适', '日照与气流')}${status('03 绿色', '光伏与电能流')}${status('04 智慧', '场景联动')}</ul>
     <p class="info-note">三维场景为课程示意模型。数值采用可重复的简化模拟，用于解释交互关系。</p>`;
@@ -310,16 +321,16 @@ function renderPanel() {
 function setFeature(feature) {
   state.feature = feature;
   updateEnergy();
-  if (feature !== 'overview' && state.roofVisible) {
-    state.roofVisible = false;
-    applyState();
-  }
+  state.roofVisible = feature === 'overview';
+  scene.setRoofVisible(state.roofVisible);
+  updateRoofButton();
   document.querySelector('.detail-panel').scrollTop = 0;
   document
     .querySelectorAll('.nav-item')
     .forEach((button) => button.classList.toggle('active', button.dataset.feature === feature));
   updateHints();
   scene.focus(feature === 'safety' && state.gasLeak ? 'evacuation' : feature);
+  positionPins();
   renderPanel();
 }
 function reset() {
@@ -339,7 +350,7 @@ function reset() {
     gasLeak: false,
     windowOpen: false,
     smartMode: 'home',
-    roofVisible: false,
+    roofVisible: true,
   });
   applyState();
   setFeature('overview');
@@ -365,6 +376,14 @@ document.querySelector('#panel-content').addEventListener('click', (event) => {
   if (action === 'resident') {
     scene.resident?.toggle();
     updateResidentPanel();
+    return;
+  }
+  if (action === 'focus-first-floor' || action === 'focus-second-floor') {
+    setWalking(false);
+    state.roofVisible = false;
+    scene.setRoofVisible(false);
+    scene.focus(action === 'focus-first-floor' ? 'first' : 'second');
+    updateRoofButton();
     return;
   }
   if (action === 'inspect') {
@@ -436,7 +455,7 @@ window.addEventListener('keydown', (event) => {
 });
 document.querySelector('#view-all').addEventListener('click', () => {
   setWalking(false);
-  scene.focus('overview');
+  setFeature('overview');
 });
 document.querySelector('#reset-all').addEventListener('click', reset);
 

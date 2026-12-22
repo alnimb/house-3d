@@ -50,6 +50,7 @@ export function createReflections(house, root, glass) {
       house.weather,
       house.smartMode,
       house.roof.visible,
+      house.secondFloor.visible,
       house.airflowOpen,
       ...house.doors.map((door) => door.open),
     ].join('/');

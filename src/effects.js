@@ -126,6 +126,7 @@ function moveDots(dots, curve, phase) {
 }
 
 export function updateEffects(house, elapsed) {
+  if (house.bathVentActive && house.bathVentFan) house.bathVentFan.rotation.z = elapsed * 4.2;
   if (house.gasActive) {
     const pulse = Math.sin(elapsed * 4);
     house.gasCloud.scale.setScalar(1 + pulse * 0.13);

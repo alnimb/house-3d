@@ -4,7 +4,9 @@ import { FLOOR } from './modelKit.js';
 // Bake two height bands of the fixed geometry into one ground-contact texture.
 // Close objects get a tighter penumbra than the underside of a chair or sofa.
 export function bakeContacts(house, root) {
-  const scale = 80;
+  // 48 px per metre keeps the contact shadow readable while cutting the
+  // startup canvas work by more than half.
+  const scale = 48;
   function layer() {
     const c = document.createElement('canvas');
     c.width = 12 * scale;
@@ -17,7 +19,7 @@ export function bakeContacts(house, root) {
   const a = new THREE.Vector3(),
     b = new THREE.Vector3(),
     c = new THREE.Vector3();
-  const moving = new Set([house.roof, ...house.doors.map((d) => d.hinge)]);
+  const moving = new Set([house.upperWalls, ...house.doors.map((d) => d.hinge)]);
   function draw(mesh) {
     if (moving.has(mesh) || mesh.userData.info?.name === '客厅地毯') return;
     if (mesh.isMesh && !mesh.material.transparent) {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FLOOR } from './modelKit.js';
+import { stair, FLOOR_Y, OUTER_X, OUTER_Z, WALL, balcony } from './layout.js';
 
 const EYE_HEIGHT = 1.6;
 
@@ -19,6 +20,8 @@ export class Walk {
     this.active = false;
     this.radius = 0.18;
     this.look = new THREE.Euler(0, 0, 0, 'YXZ');
+    this.level = 'ground';
+    this.upperObstacles = [];
     this.obstacles = [];
   }
 
@@ -40,6 +43,7 @@ export class Walk {
 
   enter(evacuating = false) {
     this.active = true;
+    this.level = 'ground';
     // Leave the end of the evacuation path free for the resident.
     const x = evacuating ? 1.2 : 0;
     this.camera.position.set(x, EYE_HEIGHT + floorHeight(x, 6.45), 6.45);
@@ -53,30 +57,101 @@ export class Walk {
     this.camera.quaternion.setFromEuler(this.look);
   }
 
-  canStand(x, z) {
+  get groundVisitor() {
+    return this.active && this.level === 'ground' ? this.camera.position : null;
+  }
+
+  addUpperObstacle(object) {
+    object.updateWorldMatrix(true, true);
+    this.upperObstacles.push(new THREE.Box3().setFromObject(object));
+  }
+
+  nextLevel(x, z) {
+    const { foot, top, half, z: center } = stair;
+    if (this.level === 'stairs') {
+      if (x >= foot) return 'ground';
+      if (x <= top) return 'upper';
+      return 'stairs';
+    }
+    if (x <= top || x >= foot || Math.abs(z - center) >= half) return this.level;
+    const from = this.camera.position.x;
+    if (this.level === 'ground' ? from >= foot : from <= top) return 'stairs';
+    return null;
+  }
+
+  canStand(x, z, level = this.nextLevel(x, z)) {
     const { radius } = this;
-    if (this.resident?.overlaps(x, z, radius)) return false;
-    // Limit the outdoor part of the tour to the paved entrance.
-    if (Math.abs(x) > 5.92 - radius || z < -4.42 + radius || z > 6.5) return false;
-    for (const { min, max } of this.obstacles) {
+    if (!level) return false;
+    const { top, foot, half } = stair;
+    const lateral = Math.abs(z - stair.z);
+    if (level === 'stairs') return lateral <= half - radius - 0.045;
+    const upper = level === 'upper';
+    // Only the lower end opens on the ground floor and only the landing opens upstairs.
+    const byFlight = upper ? x > top && x < foot + radius : x > top - radius && x < foot;
+    if (byFlight && lateral < half + radius + 0.035) return false;
+    // Keep the visitor's shoulders clear of the end posts while turning.
+    const distanceToEnd = upper ? top - x : x - foot;
+    if (distanceToEnd >= 0 && distanceToEnd < radius && Math.abs(lateral - half) < radius + 0.035)
+      return false;
+    if (upper) {
+      const inside =
+        Math.abs(x) <= OUTER_X - WALL / 2 - radius && Math.abs(z) <= OUTER_Z - WALL / 2 - radius;
+      const onDeck =
+        x >= balcony.left + radius + 0.06 &&
+        x <= balcony.right - radius - 0.06 &&
+        z >= OUTER_Z + WALL / 2 + radius &&
+        z <= balcony.front - radius - 0.06;
+      const threshold =
+        Math.abs(x - balcony.door) <= balcony.width / 2 - radius - 0.06 &&
+        Math.abs(z - OUTER_Z) <= WALL / 2 + radius;
+      if (!inside && !onDeck && !threshold) return false;
+    } else {
+      if (this.resident?.overlaps(x, z, radius)) return false;
+      if (Math.abs(x) > 5.92 - radius || z < -4.42 + radius || z > 6.5) return false;
+      if (this.doors.some((door) => door.touches(x, z, radius))) return false;
+    }
+    for (const { min, max } of upper ? this.upperObstacles : this.obstacles) {
       const dx = x - THREE.MathUtils.clamp(x, min.x, max.x);
       const dz = z - THREE.MathUtils.clamp(z, min.z, max.z);
       if (dx * dx + dz * dz < radius * radius) return false;
     }
-    return !this.doors.some((door) => door.touches(x, z, radius));
+    return true;
+  }
+
+  moveTo(x, z) {
+    const level = this.nextLevel(x, z);
+    if (!this.canStand(x, z, level)) return;
+    const position = this.camera.position;
+    position.x = x;
+    position.z = z;
+    if (level !== this.level) {
+      this.level = level;
+      this.onLevelChange?.();
+    }
   }
 
   tryMove(dx, dz) {
-    const position = this.camera.position;
-    // Resolve each axis independently so the visitor can slide along a wall.
-    if (dx && this.canStand(position.x + dx, position.z)) position.x += dx;
-    if (dz && this.canStand(position.x, position.z + dz)) position.z += dz;
+    const p = this.camera.position;
+    // Resolve small steps independently, even after a slow frame or a large input.
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.08));
+    for (let i = 0; i < n; i++) {
+      if (dx) this.moveTo(p.x + dx / n, p.z);
+      if (dz) this.moveTo(p.x, p.z + dz / n);
+    }
     this.updateHeight();
   }
 
   updateHeight() {
-    const position = this.camera.position;
-    position.y = EYE_HEIGHT + floorHeight(position.x, position.z);
+    const p = this.camera.position;
+    let y = FLOOR_Y;
+    if (this.level === 'ground') y = floorHeight(p.x, p.z);
+    if (this.level === 'stairs') {
+      // Ease the eye over each riser, keeping it level on the tread.
+      const step = (stair.foot - p.x) / stair.tread;
+      const index = Math.floor(step);
+      y = FLOOR + stair.rise * (index + THREE.MathUtils.smoothstep(step - index, 0, 0.72));
+    }
+    p.y = EYE_HEIGHT + y;
   }
 
   bind(canvas, select) {

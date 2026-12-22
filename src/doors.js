@@ -15,7 +15,7 @@ export function addDoor(house, kit, name, x, z, closedAngle, direction, entry = 
   box(leaf, oak, width, height, depth, width / 2, height / 2, 0);
   if (entry) {
     for (let i = 0; i < 7; i++)
-      box(leaf, walnut, 0.025, height, 0.022, 0.05 + i * 0.065, height / 2, 0.056);
+      box(leaf, walnut, 0.025, height, 0.022, 0.05 + i * 0.065, height / 2, direction * 0.056);
   }
   for (const side of [-1, 1]) {
     const face = (side * depth) / 2;

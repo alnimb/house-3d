@@ -3,11 +3,8 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FLOOR, walnut, charcoal, brass, ivory } from './modelKit.js';
 
-export function furnish(kit) {
-  const { item, box, round, oval, oak, ceramic, glass, cloth } = kit;
-  const sage = 0x59887c,
-    linen = 0xefe3cb,
-    rust = 0xc06d48;
+export function furnitureDetails(kit) {
+  const { box, round, oval } = kit;
   function plant(g, x, y, z, s) {
     round(g, 0xcb8060, 0.19 * s, 0.4 * s, x, y + 0.2 * s, z, 0.25 * s);
     round(g, 0x584335, 0.22 * s, 0.02 * s, x, y + 0.4 * s, z);
@@ -45,7 +42,16 @@ export function furnish(kit) {
       box(g, brass, 0.14, 0.019, 0.03, cx, h - 0.09, z + d / 2 + 0.015);
     }
   }
-  const rug = item('客厅地毯', '织物地毯划分客厅休闲区域。', -3.28, 2.4);
+  return { plant, cabinet };
+}
+
+export function furnish(kit) {
+  const { item, box, round, oval, oak, ceramic, glass, cloth } = kit;
+  const sage = 0x59887c,
+    linen = 0xefe3cb,
+    rust = 0xc06d48;
+  const { plant, cabinet } = furnitureDetails(kit);
+  const rug = item('客厅地毯', '织物地毯划分客厅休闲区域。', -3.28, 2.02);
   box(rug, 0x92614a, 3.28, 0.012, 2.35, 0, 0.006, 0);
   box(rug, cloth(linen), 3.21, 0.006, 2.28, 0, 0.015, 0);
   for (const end of [-1, 1]) {
@@ -101,7 +107,7 @@ export function furnish(kit) {
   const throwMaterial = cloth(0xe0a06c).clone();
   throwMaterial.side = THREE.DoubleSide;
   kit.shape(sofa, throwGeo, throwMaterial, 0.52, 0, 0);
-  const coffee = item('双层圆茶几', '木质圆桌上摆放书本、咖啡和花瓶。', -3.36, 2.42);
+  const coffee = item('双层圆茶几', '木质圆桌上摆放书本、咖啡和花瓶。', -3.36, 2.03);
   for (const [x, z, r, h] of [
     [-0.24, 0, 0.53, 0.4],
     [0.5, 0.23, 0.32, 0.31],
@@ -122,15 +128,17 @@ export function furnish(kit) {
     round(coffee, 0x537355, 0.005, 0.23, 0.5 + i * 0.03, 0.641, 0.23).rotation.z = -i * 0.26;
     oval(coffee, i ? 0xefcd89 : ivory, 0.043, 0.056, 0.042, 0.5 + i * 0.06, 0.76, 0.23);
   }
-  const tv = item('电视与收纳柜', '电视下方的矮柜用于收纳影音设备。', -3.28, 4.13);
+  const tv = item('电视与收纳柜', '电视下方的矮柜用于收纳影音设备。', -3.28, 2.955);
+  // The media console backs onto the stair and faces the sofa.
   tv.rotation.y = Math.PI;
   cabinet(tv, 0, 0, 2.48, 0.46, 0.49, 4, oak);
   box(tv, charcoal, 0.54, 0.03, 0.26, 0, 0.475, 0);
   box(tv, charcoal, 0.1, 0.14, 0.09, 0, 0.56, 0);
-  box(tv, 0x202827, 1.76, 1, 0.072, 0, 1.12, 0, 0.03);
-  box(tv, 0x334854, 1.69, 0.925, 0.015, 0, 1.12, 0.039);
+  box(tv, 0x202827, 1.82, 1.04, 0.072, 0, 1.12, 0, 0.03);
+  box(tv, 0x173440, 1.7, 0.9, 0.015, 0, 1.12, 0.044);
+  box(tv, 0x6fa7b0, 1.5, 0.7, 0.008, 0, 1.12, 0.053, 0.005);
   plant(tv, 1.04, 0.46, 0, 0.51);
-  plant(item('室内绿植', '客厅窗边绿植。', -5.35, 3.91), 0, 0, 0, 0.96);
+  plant(item('室内绿植', '客厅窗边绿植。', -5.44, 2.76), 0, 0, 0, 0.96);
 
   const bed = item('双人床', '软包靠背与分层床品，两侧留出床头柜和通行空间。', -3.76, -2.76);
   box(bed, walnut, 1.86, 0.28, 2.14, 0, 0.14, 0, 0.06);
@@ -195,20 +203,25 @@ export function furnish(kit) {
   counter.rotation.y = -Math.PI / 2;
   cabinet(counter, 0, 0, 2.3, 0.84, 0.74, 4, sage);
   box(counter, ceramic, 2.34, 0.06, 0.78, 0, 0.87, 0, 0.016);
-  function basin(g, y) {
-    box(g, 0x849b9b, 0.71, 0.02, 0.4, 0, y, 0, 0.01);
-    box(g, 0x536c70, 0.62, 0.022, 0.32, 0, y + 0.002, 0, 0.01);
+  function basin(g, y, compact = false) {
+    if (compact) {
+      oval(g, ceramic, 0.34, 0.035, 0.22, 0, y, 0);
+      oval(g, 0x607b80, 0.285, 0.012, 0.17, 0, y + 0.017, 0);
+    } else {
+      box(g, 0x849b9b, 0.71, 0.02, 0.4, 0, y, 0, 0.01);
+      box(g, 0x536c70, 0.62, 0.022, 0.32, 0, y + 0.002, 0, 0.01);
+    }
     round(g, charcoal, 0.024, 0.3, 0, y + 0.15, -0.238);
     box(g, charcoal, 0.046, 0.046, 0.22, 0, y + 0.28, -0.15, 0.018);
   }
   basin(counter, 0.9);
   // Leave a 0.76 m turning space between the jamb and the counter.
   const vanity = item('洗手台', '台盆、收纳柜与壁镜。', 3.4, 0.425);
-  cabinet(vanity, 0, 0, 1.46, 0.79, 0.69, 3, oak);
-  box(vanity, ceramic, 1.52, 0.065, 0.72, 0, 0.8225, 0, 0.023);
-  basin(vanity, 0.855);
-  box(vanity, brass, 1.32, 0.625, 0.036, 0, 1.28, -0.347, 0.016);
-  box(vanity, 0xa7c7cf, 1.26, 0.565, 0.02, 0, 1.28, -0.319);
+  cabinet(vanity, 0, 0, 1.22, 0.79, 0.56, 2, oak);
+  box(vanity, ceramic, 1.29, 0.065, 0.6, 0, 0.8225, 0, 0.023);
+  basin(vanity, 0.855, true);
+  box(vanity, brass, 1.08, 0.625, 0.036, 0, 1.28, -0.285, 0.016);
+  box(vanity, 0xa7c7cf, 1.02, 0.565, 0.02, 0, 1.28, -0.26);
   plant(vanity, 0.54, 0.855, 0, 0.53);
   const wc = item('坐便器', '带水箱的陶瓷坐便器。', 2.74, 3.83);
   box(wc, ceramic, 0.48, 0.79, 0.24, 0, 0.395, 0.34, 0.055);
@@ -216,7 +229,7 @@ export function furnish(kit) {
   oval(wc, ceramic, 0.235, 0.075, 0.33, 0, 0.424, -0.04);
   round(wc, brass, 0.04, 0.01, 0, 0.795, 0.34);
 
-  const tub = item('浴缸', '独立式椭圆浴缸与地面出水龙头。', 4.62, 3.63);
+  const tub = item('浴缸', '170 × 78 cm 独立式浴缸，带内胆、排水口与落地龙头。', 4.68, 3.42);
   const profile = [
     [0, 0],
     [0.34, 0],
@@ -233,9 +246,15 @@ export function furnish(kit) {
     profile.map(([x, y]) => new THREE.Vector2(x, y)),
     48,
   );
-  kit.shape(tub, tubGeo.scale(1.96, 1, 1), ceramic, 0, 0, 0);
-  round(tub, charcoal, 0.028, 0.71, 0, 0.355, 0.58);
-  box(tub, charcoal, 0.055, 0.055, 0.32, 0, 0.71, 0.45, 0.018);
+  kit.shape(tub, tubGeo.scale(1.64, 1, 0.88), ceramic, 0, 0, 0);
+  oval(tub, 0x93b9bd, 0.34, 0.018, 0.38, 0, 0.47, 0);
+  const rimGeo = new THREE.TorusGeometry(0.43, 0.035, 8, 32);
+  rimGeo.rotateX(Math.PI / 2);
+  rimGeo.scale(1.72, 1, 0.92);
+  kit.shape(tub, rimGeo, ceramic, 0, 0.5, 0);
+  round(tub, charcoal, 0.028, 0.78, 0, 0.39, 0.49);
+  box(tub, charcoal, 0.055, 0.055, 0.32, 0, 0.78, 0.36, 0.018);
+  round(tub, 0x33464a, 0.045, 0.012, 0, 0.5, -0.16);
   const shower = item('淋浴区', '玻璃隔断分隔干湿区域。', 5.08, 0.92);
   box(shower, 0x92aeae, 1.61, 0.04, 1.64, 0, 0.02, 0);
   box(shower, glass, 1.55, 1.97, 0.025, 0, 1.025, 0.8);

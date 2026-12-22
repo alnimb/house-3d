@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { laneZ } from './landscape.js';
 import { seeded } from './finishes.js';
 
 // A single draw per shape, with per-instance colour and orientation.
@@ -21,9 +22,25 @@ export function plantGarden(house, grassY) {
   const wood = batch(new THREE.CylinderGeometry(0.68, 1, 1, 7));
   const slab = batch(new THREE.BoxGeometry(1, 1, 1));
   const blade = batch(new THREE.ConeGeometry(1, 1, 4));
-  const lamp = house.mat(0xffefbf, { emissive: 0xffbc58 });
+  const lamp = house.pathLamps ?? house.mat(0xffefbf, { emissive: 0xffbc58 });
   house.pathLamps = lamp;
   const glow = batch(new THREE.CylinderGeometry(1, 1, 1, 10), lamp);
+
+  // Reuse the indoor lamp falloff for all path lights in a single draw.
+  const poolMaterial = new THREE.MeshBasicMaterial({
+    map: house.haloMap,
+    color: 0xffb558,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const pool = batch(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMaterial);
+  function pathLight(x, z, height, radius, bulbHeight) {
+    glow(0xffffff, x, grassY + height, z, radius, bulbHeight, radius);
+    const diameter = height * 4.2;
+    pool(0xffffff, x, grassY + 0.035, z, diameter, 1, diameter);
+  }
 
   function tree(x, z, s) {
     const height = s * 2.15;
@@ -75,10 +92,46 @@ export function plantGarden(house, grassY) {
     [-13, 6, 0.9],
   ])
     tree(...parts);
-  for (let i = 0; i < 26; i++) {
+  // Use broad crowns up close. Farther out, cluster much lighter evergreens,
+  // keeping the orbit cameras and the public footpath free of tall vegetation.
+  const pine = batch(new THREE.ConeGeometry(1, 1, 7));
+  const forest = seeded(1804);
+  const tones = [0x28584e, 0x376652, 0x3c7162, 0x426c59, 0x55734f];
+  for (let i = 0; i < 48; i++) {
+    const a = ((i + forest() * 0.65) * Math.PI * 2) / 48;
+    const r = 26 + forest() * 7;
+    for (let j = 0; j < 5; j++) {
+      const x = Math.cos(a) * r + forest() * 6 - 3;
+      const z = Math.sin(a) * r + forest() * 6 - 3;
+      if (Math.abs(z - laneZ(x)) < 2.5 || Math.hypot(x, z) < 25) continue;
+      const h = 2.9 + forest() * 4.4;
+      const w = h * (0.21 + forest() * 0.11);
+      const color = tones[Math.floor(forest() * tones.length)];
+      // Slight overlap gives the two tiers a readable silhouette.
+      pine(color, x, grassY + h * 0.325, z, w, h * 0.68, w, 0, a);
+      pine(color, x, grassY + h * 0.74, z, w * 0.72, h * 0.52, w * 0.72, 0, a + 0.4);
+    }
+  }
+  for (let i = 0; i < 36; i++) {
     const a = i * 2.4,
-      r = 19 + rand() * 10;
-    tree(Math.sin(a) * r, Math.cos(a) * r, 1 + rand() * 1.15);
+      r = 14 + forest() * 9;
+    const x = Math.sin(a) * r,
+      z = Math.cos(a) * r;
+    if (Math.abs(z - laneZ(x)) < 3.8) continue;
+    for (let j = 0; j < 5; j++) {
+      const size = 0.55 + forest() * 1.4;
+      shrub(
+        pick(bushes),
+        x + forest() * 3 - 1.5,
+        grassY + size * 0.19,
+        z + forest() * 3 - 1.5,
+        size,
+        size * 0.69,
+        size,
+        0,
+        a,
+      );
+    }
   }
   function flowers(x, z, y, s) {
     const hue = pick(petals);
@@ -132,8 +185,31 @@ export function plantGarden(house, grassY) {
     for (const z of [6.9, 9.45]) {
       const x = sign * 1.4;
       wood(0x263934, x, grassY + 0.28, z, 0.09, 0.56, 0.09);
-      glow(0xffffff, x, grassY + 0.62, z, 0.087, 0.13, 0.087);
+      pathLight(x, z, 0.62, 0.087, 0.13);
       wood(0x263934, x, grassY + 0.706, z, 0.115, 0.042, 0.115);
+    }
+    // Two low planting beds frame the walkway without hiding the gate.
+    for (let i = 0; i < 13; i++) {
+      const x = sign * (1.75 + i * 0.62);
+      const z = laneZ(x) - 1.94 - 0.36 * Math.sin(i * 0.7);
+      const size = 0.36 + rand() * 0.35;
+      border(x, z, size);
+      if (i % 2 === 0) flowers(x, z + 0.35, grassY, 0.69);
+      else shrub(pick(stone), x, grassY + 0.04, z + 0.29, 0.28, 0.2, 0.25, 0, i);
+    }
+    for (let i = 0; i < 14; i++) {
+      const x = sign * (1.5 + i * 1.18);
+      const z = laneZ(x) + 1.7 + rand() * 0.56;
+      const s = 0.28 + rand() * 0.42;
+      shrub(pick(bushes), x, grassY + s * 0.32, z, s * 1.32, s, s, 0, i);
+      if (i % 3 === 0) flowers(x, z - 0.3, grassY, 0.66);
+    }
+    for (const dist of [4.7, 11.4, 18.1]) {
+      const x = sign * dist,
+        z = laneZ(x) - 1.42;
+      wood(0x354840, x, grassY + 0.4, z, 0.095, 0.8, 0.095);
+      pathLight(x, z, 0.89, 0.094, 0.18);
+      wood(0x354840, x, grassY + 1, z, 0.125, 0.05, 0.125);
     }
     // Raised beds sit entirely outside the door swing and the evacuation strip.
     const cx = sign * 3.85;
@@ -163,8 +239,11 @@ export function plantGarden(house, grassY) {
       mesh.setMatrixAt(i, obj.matrix);
       mesh.setColorAt(i, new THREE.Color(color));
     });
-    mesh.receiveShadow = true;
-    mesh.castShadow = mat !== lamp;
+    if (mat === poolMaterial) house.pathGlow = mesh;
+    else {
+      mesh.receiveShadow = true;
+      mesh.castShadow = mat !== lamp;
+    }
     house.scene.add(mesh);
   }
 }
