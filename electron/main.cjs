@@ -46,6 +46,7 @@ function startServer() {
 app.whenReady().then(async () => {
   const port = await startServer();
   const window = new BrowserWindow({
+    show: !process.argv.includes('--smoke-test'),
     width: 1440,
     height: 900,
     minWidth: 1100,

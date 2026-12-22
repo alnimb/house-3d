@@ -18,7 +18,22 @@ export function plantGarden(house, grassY) {
       entries.push({ color, x, y, z, w, h, d, roll, yaw });
   }
   const shrub = batch(new THREE.IcosahedronGeometry(1, 0));
-  const crown = batch(new THREE.DodecahedronGeometry(1, 0));
+  // Vary the silhouette and soften the lower canopy with baked vertex tints.
+  const canopy = new THREE.IcosahedronGeometry(1, 1);
+  const points = canopy.attributes.position,
+    colors = [];
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i),
+      y = points.getY(i),
+      z = points.getZ(i);
+    const noise = Math.sin(17 * x + 8 * y) * Math.cos(13 * z - 7 * y);
+    const r = 0.96 + 0.14 * noise;
+    points.setXYZ(i, x * r, y * r, z * r);
+    const value = 0.78 + 0.29 * y + 0.13 * noise;
+    colors.push(value, value, 0.96 * value);
+  }
+  canopy.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const crown = batch(canopy, house.mat(0xffffff, { vertexColors: true }));
   const wood = batch(new THREE.CylinderGeometry(0.68, 1, 1, 7));
   const slab = batch(new THREE.BoxGeometry(1, 1, 1));
   const blade = batch(new THREE.ConeGeometry(1, 1, 4));
@@ -94,7 +109,21 @@ export function plantGarden(house, grassY) {
     tree(...parts);
   // Use broad crowns up close. Farther out, cluster much lighter evergreens,
   // keeping the orbit cameras and the public footpath free of tall vegetation.
-  const pine = batch(new THREE.ConeGeometry(1, 1, 7));
+  const pineGeo = new THREE.ConeGeometry(1, 1, 9, 1, true);
+  const branches = pineGeo.attributes.position;
+  for (let i = 0; i < branches.count; i++) {
+    const y = branches.getY(i),
+      angle = ((i % 10) * 2 * Math.PI) / 9;
+    const size = (0.5 - y) * (1 + 0.17 * Math.cos(angle * 4));
+    branches.setXYZ(
+      i,
+      size * Math.sin(angle),
+      y + size * 0.084 * Math.sin(angle * 3),
+      size * Math.cos(angle),
+    );
+  }
+  pineGeo.computeVertexNormals();
+  const pine = batch(pineGeo, house.mat(0xffffff));
   const forest = seeded(1804);
   const tones = [0x28584e, 0x376652, 0x3c7162, 0x426c59, 0x55734f];
   for (let i = 0; i < 48; i++) {
@@ -109,6 +138,7 @@ export function plantGarden(house, grassY) {
       const color = tones[Math.floor(forest() * tones.length)];
       // Slight overlap gives the two tiers a readable silhouette.
       pine(color, x, grassY + h * 0.325, z, w, h * 0.68, w, 0, a);
+      pine(color, x, grassY + h * 0.56, z, w * 0.86, h * 0.56, w * 0.86, 0, a + 0.17);
       pine(color, x, grassY + h * 0.74, z, w * 0.72, h * 0.52, w * 0.72, 0, a + 0.4);
     }
   }
@@ -153,7 +183,7 @@ export function plantGarden(house, grassY) {
     }
   }
   function border(x, z, s) {
-    shrub(pick(bushes), x, grassY + s * 0.3, z, s, s * 0.83, s * 0.83, 0, rand() * 6);
+    crown(pick(bushes), x, grassY + s * 0.3, z, s, s * 0.83, s * 0.83, 0, rand() * 6);
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4,
         h = (0.4 + rand() * 0.55) * s;
@@ -174,7 +204,7 @@ export function plantGarden(house, grassY) {
     for (let i = 0; i < 23; i++) {
       const z = -8 + i * 0.72;
       border(sign * (8.7 + rand() * 0.38), z, 0.44 + rand() * 0.44);
-      if (i % 3 === 0) flowers(sign * 8.33, z, grassY, 0.83);
+      if (i % 3 === 0) flowers(sign * (sign < 0 && z < -2.5 ? 8.92 : 8.33), z, grassY, 0.83);
     }
     for (let i = 0; i < 11; i++) {
       const x = sign * (1.9 + i * 0.62);

@@ -878,3 +878,88 @@ input[type='range'] {
     padding: 8px 12px;
   }
 }
+
+.segmented + .segmented,
+.segmented + .panel-title {
+  margin-top: 10px;
+}
+.heat-key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+  font-size: 12px;
+  color: #536a60;
+}
+.heat-key span {
+  height: 8px;
+  flex: 1;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #1471f4, #10dbdb, #2bdf3f, #fff220, #fb321b);
+}
+.door-control {
+  display: flex;
+  justify-content: space-between;
+  border: none;
+  border-bottom: 1px solid #e1e9de;
+  background: transparent;
+  width: 100%;
+  padding: 10px 2px;
+  font-size: 13px;
+  color: #476353;
+}
+.door-control:hover {
+  background: #edf2eb;
+}
+#tank {
+  width: 100%;
+  accent-color: #218b97;
+}
+.segmented button:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+
+.wind-readout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-size: 11px;
+  color: #476353;
+  background: #e9f2ec;
+  padding: 13px;
+  gap: 8px;
+  border-radius: 10px;
+}
+.wind-readout b {
+  display: block;
+  color: #164738;
+  font-size: 18px;
+  margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.wind-readout div + div {
+  padding-left: 12px;
+  border-left: 1px solid #c9dcd1;
+}
+.wind-note {
+  font-size: 11px;
+  line-height: 1.55;
+  color: #486653;
+  margin: 10px 0;
+}
+.wind-scale span {
+  background: linear-gradient(90deg, #ef9952, #f5c47b 19%, #49cfbf 20%, #138bbc 50%, #214da0);
+}
+#wind-rooms .room-reading {
+  grid-template-columns: 42px 1fr 49px;
+}
+.wind-tag {
+  white-space: nowrap;
+  width: auto;
+  pointer-events: none;
+}
+.segmented button[data-action^='wind-door-'].active,
+.segmented button[data-action='toggle-window'].active {
+  background: #225c47;
+  color: #fff;
+}

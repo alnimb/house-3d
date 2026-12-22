@@ -1,3 +1,4 @@
+import { WindView } from './windView.js';
 import * as THREE from 'three';
 import { Climate, rooms, metrics, field } from './climate.js';
 import { FLOOR } from './modelKit.js';
@@ -15,6 +16,8 @@ export class ClimateView {
     this.scene = scene;
     this.state = state;
     this.model = new Climate();
+    this.wind = new WindView(scene);
+    this.fanRunning = false;
     this.metric = 'temperature';
     this.layer = new THREE.Group();
     this.layer.visible = false;
@@ -64,8 +67,17 @@ export class ClimateView {
   update(delta) {
     const { scene, state, model } = this;
     if (state.gasLeak && model.excess) model.reset();
+    const wind =
+      state.feature === 'comfort' && state.windView && !scene.roof.visible && !state.gasLeak;
+    this.wind.update(wind, delta);
+    scene.airDots.visible = !wind && scene.windowProgress > 0;
+    scene.freshDots.visible = !wind && model.running;
     const show =
-      state.feature === 'comfort' && !scene.roof.visible && !state.gasLeak && !!this.metric;
+      !wind &&
+      state.feature === 'comfort' &&
+      !scene.roof.visible &&
+      !state.gasLeak &&
+      !!this.metric;
     if (this.layer.visible !== show) {
       this.layer.visible = show;
       this.labels.hidden = !show;
@@ -79,8 +91,8 @@ export class ClimateView {
       this.dirty = true;
     }
     this.elapsed = 0;
-    if (scene.freshDots.visible !== model.running) {
-      scene.freshDots.visible = model.running;
+    if (this.fanRunning !== model.running) {
+      this.fanRunning = model.running;
       this.onFanChange?.();
       scene.fanLed.material.emissive.setHex(model.running ? 0x00ffc4 : 0x000000);
       scene.refreshSelection();

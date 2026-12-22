@@ -1,3 +1,4 @@
+import { interiorLighting } from './interiorLighting.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -24,8 +25,26 @@ export function modelKit(house) {
   const root = new THREE.Group();
   root.position.y = FLOOR;
   house.scene.add(root);
+  const illuminate = interiorLighting(house);
+  const mirror = (house.mirror = house.mat(0xb3c6c8, { roughness: 0.15 }));
+  const shade = new THREE.MeshBasicMaterial({
+    map: house.surface('contact'),
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    color: 0x1a1010,
+  });
+  function shadow(g, x, y, z, w, d) {
+    shape(g, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), shade, x, y + 0.001, z);
+  }
   const plain = house.mat(0xffffff, { vertexColors: true });
-  const oak = house.mat(0xffffff, { map: house.surface('oak') });
+  const veneer = house.surface('oak');
+  const oak = house.mat(0xffffff, {
+    map: veneer,
+    bumpMap: veneer,
+    bumpScale: 0.006,
+    roughness: 0.42,
+  });
   const lime = house.surface('plaster');
   const plaster = house.mat(0xffffff, {
     map: lime,
@@ -56,6 +75,13 @@ export function modelKit(house) {
     roughness: 0.15,
     depthWrite: false,
   });
+  const display = new THREE.MeshBasicMaterial({ map: house.surface('desktop'), toneMapped: false });
+  const artwork = house.mat(0xffffff, { map: house.surface('print') });
+  const tvImage = new THREE.MeshBasicMaterial({
+    map: artwork.map,
+    toneMapped: false,
+    color: 0xdfedee,
+  });
   const ceramic = house.mat(0xfaf9f2, { roughness: 0.24 });
 
   function group(x, y, z, parent = root) {
@@ -70,13 +96,23 @@ export function modelKit(house) {
   function shape(g, geo, color, x, y, z) {
     const mesh = new THREE.Mesh(geo, color.isMaterial ? color : plain);
     // Project from architectural coordinates to keep a consistent scale at wall joints.
-    if (color === plaster || color === floorboards || mesh.material.map === weave) {
+    if (
+      color === oak ||
+      color === plaster ||
+      color === floorboards ||
+      mesh.material.map === weave
+    ) {
       const { position: p, normal: n, uv } = geo.attributes;
-      const period = color === floorboards ? 2.4 : color === plaster ? 1.65 : 0.48;
+      const period =
+        color === floorboards ? 2.4 : color === oak ? 1.52 : color === plaster ? 1.65 : 0.48;
       for (let i = 0; i < p.count; i++) {
         const px = p.getX(i) + x + g.position.x,
           py = p.getY(i) + y,
           pz = p.getZ(i) + z + g.position.z;
+        if (color === oak && Math.abs(n.getY(i)) < 0.7) {
+          uv.setXY(i, py / period, (Math.abs(n.getX(i)) > 0.7 ? pz : px) / period);
+          continue;
+        }
         uv.setXY(
           i,
           (Math.abs(n.getX(i)) > 0.7 ? pz : px) / period,
@@ -131,6 +167,7 @@ export function modelKit(house) {
       g.remove(child);
     }
     for (const [material, parts] of batches) {
+      illuminate(material);
       const mesh = new THREE.Mesh(parts.length === 1 ? parts[0] : mergeGeometries(parts), material);
       mesh.castShadow = mesh.receiveShadow = !material.transparent;
       g.add(mesh);
@@ -138,6 +175,11 @@ export function modelKit(house) {
   }
   return {
     root,
+    display,
+    artwork,
+    tvImage,
+    mirror,
+    shadow,
     group,
     item,
     box,

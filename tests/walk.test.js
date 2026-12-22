@@ -20,7 +20,10 @@ test('the stair follows all sixteen risers, allows reversal and blocks side entr
   const eye = p.y - FLOOR;
   walk.tryMove(stair.foot, 0);
   for (let i = 1; i <= stair.count; i++) {
-    walk.tryMove(-stair.tread, 0);
+    for (let j = 1; j <= 4; j++) {
+      walk.tryMove(-stair.tread / 4, 0);
+      near(p.y, FLOOR + eye + stair.rise * (i - 1 + j / 4));
+    }
     near(p.y, FLOOR + eye + stair.rise * i);
   }
   walk.tryMove(-0.35, 0);

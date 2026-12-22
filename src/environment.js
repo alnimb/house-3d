@@ -12,7 +12,7 @@ export function groundHeightAt(x, z) {
   return Math.abs(x) <= pavingHalfWidth && Math.abs(z) <= pavingHalfDepth ? pavingY : grassY;
 }
 
-export function buildEnvironment(house) {
+export function buildEnvironment(house, onReady) {
   house.scene.background = skybox();
   house.scene.fog = new THREE.Fog(0xe4ece6, 30, 65);
   createGround(house);
@@ -22,8 +22,11 @@ export function buildEnvironment(house) {
   // instancing can then wait until the first usable frame has appeared.
   house.pathLamps = house.mat(0xffefbf, { emissive: 0xffbc58 });
   const populateGarden = () => {
+    const start = house.scene.children.length;
     plantGarden(house, grassY);
     createBackdrop(house, grassY);
+    for (const obj of house.scene.children.slice(start)) house.outdoors.add(obj);
+    onReady?.();
     house.renderer.shadowMap.needsUpdate = true;
   };
   if (typeof window.requestIdleCallback === 'function')

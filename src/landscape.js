@@ -7,8 +7,12 @@ function mountains(rand) {
     colors = [];
   function facet(a, b, c, tint) {
     positions.push(...a, ...b, ...c);
-    const color = new THREE.Color(tint).multiplyScalar(0.86 + rand() * 0.22);
-    for (let i = 0; i < 3; i++) colors.push(color.r, color.g, color.b);
+    const color = new THREE.Color(tint).multiplyScalar(0.952 + rand() * 0.074);
+    for (const [, y] of [a, b, c]) {
+      const haze = THREE.MathUtils.smoothstep(y, 0, 11);
+      const tint = color.clone().lerp(new THREE.Color(0xa8bec5), 0.43 * (1 - haze));
+      colors.push(tint.r, tint.g, tint.b);
+    }
   }
   for (const [radius, height, phase, base, peak] of [
     [54, 11.25, 1.2, 0x567689, 0x7793a5],
@@ -43,7 +47,13 @@ function mountains(rand) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
+  geo.setAttribute(
+    'normal',
+    new THREE.Float32BufferAttribute(
+      positions.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+      3,
+    ),
+  );
   return new THREE.Mesh(
     geo,
     new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
@@ -141,7 +151,12 @@ export function createBackdrop(house, groundY) {
   const cloudCount = 16;
   const clouds = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 1),
-    new THREE.MeshLambertMaterial({ color: 0xfff8ed, flatShading: true }),
+    new THREE.MeshLambertMaterial({
+      color: 0xfff8ed,
+      transparent: true,
+      opacity: 0.54,
+      depthWrite: false,
+    }),
     cloudCount * 5,
   );
   const obj = new THREE.Object3D();

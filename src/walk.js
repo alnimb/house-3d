@@ -82,6 +82,12 @@ export class Walk {
   canStand(x, z, level = this.nextLevel(x, z)) {
     const { radius } = this;
     if (!level) return false;
+    if ((this.resident?.level ?? 'ground') === level && this.resident?.overlaps(x, z, radius))
+      return false;
+    if (
+      this.doors.some((door) => !!door.upper === (level === 'upper') && door.touches(x, z, radius))
+    )
+      return false;
     const { top, foot, half } = stair;
     const lateral = Math.abs(z - stair.z);
     if (level === 'stairs') return lateral <= half - radius - 0.045;
@@ -106,9 +112,7 @@ export class Walk {
         Math.abs(z - OUTER_Z) <= WALL / 2 + radius;
       if (!inside && !onDeck && !threshold) return false;
     } else {
-      if (this.resident?.overlaps(x, z, radius)) return false;
       if (Math.abs(x) > 5.92 - radius || z < -4.42 + radius || z > 6.5) return false;
-      if (this.doors.some((door) => door.touches(x, z, radius))) return false;
     }
     for (const { min, max } of upper ? this.upperObstacles : this.obstacles) {
       const dx = x - THREE.MathUtils.clamp(x, min.x, max.x);
@@ -146,10 +150,9 @@ export class Walk {
     let y = FLOOR_Y;
     if (this.level === 'ground') y = floorHeight(p.x, p.z);
     if (this.level === 'stairs') {
-      // Ease the eye over each riser, keeping it level on the tread.
-      const step = (stair.foot - p.x) / stair.tread;
-      const index = Math.floor(step);
-      y = FLOOR + stair.rise * (index + THREE.MathUtils.smoothstep(step - index, 0, 0.72));
+      // Interpolate between successive tread heights so a steady walk
+      // doesn't stop and accelerate vertically sixteen times.
+      y = FLOOR + stair.rise * ((stair.foot - p.x) / stair.tread);
     }
     p.y = EYE_HEIGHT + y;
   }

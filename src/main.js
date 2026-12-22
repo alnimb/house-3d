@@ -1,4 +1,16 @@
 import './style.css';
+import { cuts } from './analysis.js';
+import { options, analysisPanel, upperPanel, waterPanel, refreshData } from './panels.js';
+const defaults = {
+  windView: false,
+  water: false,
+  section: false,
+  axis: 'Z',
+  offset: 0,
+  level: 0,
+  trail: true,
+  follow: true,
+};
 import { HouseScene } from './scene.js';
 import { simulateDay } from './energy.js';
 import { drawChart, energyPanel, energyReadings } from './energyView.js';
@@ -6,6 +18,7 @@ import { ClimateView } from './climateView.js';
 import { levels, inspectComponent, EXIT_Z } from './safety.js';
 
 const state = {
+  ...defaults,
   ac: true,
   feature: 'overview',
   hour: 10,
@@ -17,6 +30,7 @@ const state = {
 };
 
 const featureLabels = {
+  analysis: '空间分析',
   overview: '住宅全景',
   safety: '安全 · 燃气泄漏联动',
   comfort: '舒适 · 环境分析',
@@ -27,7 +41,15 @@ const featureLabels = {
 const doorStatus = document.querySelector('#door-status');
 let doorTimer;
 const scene = new HouseScene(document.querySelector('#scene'), {
-  onResidentChange: updateResidentPanel,
+  onResidentChange: () => {
+    updateResidentPanel();
+    if (
+      state.feature === 'analysis' &&
+      document.querySelector('[data-action=daily]')?.disabled &&
+      !state.gasLeak
+    )
+      renderPanel();
+  },
   onSelect: ({ name, description, status, isDoor, safety, reveal }) => {
     clearTimeout(doorTimer);
     doorStatus.hidden = !isDoor;
@@ -56,7 +78,7 @@ const scene = new HouseScene(document.querySelector('#scene'), {
     display.textContent = `${fps} fps · 平均 ${stats.average.toFixed(1)}`;
     display.title = [
       `统计时长 ${stats.elapsed.toFixed(1)} 秒，最低秒帧率 ${stats.minimum.toFixed(1)} fps`,
-      `耗时超过 50 ms 的帧数 ${stats.slow}`,
+      `耗时超过 50 ms 的帧数 ${stats.slow}，最长帧 ${stats.longest.toFixed(1)} 毫秒`,
       `主画面绘制 ${stats.calls} 次，三角形 ${stats.triangles} 个`,
       `渲染像素比 ${stats.ratio}，点击重新统计`,
     ].join('\n');
@@ -78,7 +100,11 @@ const leakPin = document.querySelector('#leak-pin');
 const exitPin = document.querySelector('#exit-pin');
 const projected = scene.camera.position.clone();
 function positionPins() {
-  const visible = state.gasLeak && !scene.roof.visible && state.feature === 'safety';
+  const visible =
+    state.gasLeak &&
+    !scene.roof.visible &&
+    state.feature === 'safety' &&
+    scene.feature !== 'second';
   // OrbitControls emits change before the next render updates the camera matrices.
   if (visible) scene.camera.updateMatrixWorld();
   function pin(element, show, x, y, z) {
@@ -104,9 +130,12 @@ function updateResponse() {
     scene.windowProgress === 1 ? '窗户已开启' : '正在开窗',
     exit.blocked ? '门扇受阻，请退开' : scene.route.visible ? '出口已打开' : '入户门开启中',
   ].join(' · ');
-  document.querySelector('#route-status').textContent = scene.route.visible
-    ? '沿绿色箭头从客餐厅经入户门撤至室外'
-    : '等待出口打开后显示疏散路线';
+  document.querySelector('#route-status').textContent =
+    scene.feature === 'second'
+      ? '沿二楼绿色指引下楼，再从入户门撤离'
+      : scene.route.visible
+        ? '沿绿色箭头从客餐厅经入户门撤至室外'
+        : '等待出口打开后显示疏散路线';
 }
 
 const chart = document.querySelector('#energy-chart');
@@ -114,7 +143,7 @@ let day;
 function updateEnergy() {
   day = simulateDay({ ...state, fan: climate.model.running });
   scene.setEnergy(day.hours[state.hour]);
-  chart.hidden = state.feature !== 'green' || scene.walk.active;
+  chart.hidden = state.water || state.feature !== 'green' || scene.walk.active;
   if (!chart.hidden) chart.innerHTML = drawChart(day, state.hour);
   const readings = document.querySelector('#energy-readings');
   if (readings) readings.innerHTML = energyReadings(day, state.hour);
@@ -135,7 +164,8 @@ function applyState() {
 
 function updateRoofButton() {
   const roof = document.querySelector('#roof-toggle');
-  roof.disabled = scene.walk.active;
+  roof.disabled =
+    state.windView || scene.walk.active || state.feature === 'analysis' || state.water;
   roof.textContent = scene.walk.active ? '屋顶已显示' : state.roofVisible ? '隐藏屋顶' : '显示屋顶';
   roof.setAttribute('aria-pressed', String(scene.roof.visible));
 }
@@ -145,7 +175,11 @@ function updateHints() {
   const walking = scene.walk.active;
   document.querySelector('#stage-label').textContent = walking
     ? '第一人称 · ' + { ground: '一楼', stairs: '楼梯', upper: '二楼' }[scene.walk.level]
-    : featureLabels[state.feature];
+    : state.windView
+      ? '舒适 · 动态气流'
+      : state.water
+        ? '绿色 · 雨水回用'
+        : featureLabels[state.feature];
   document.querySelector('#scene-hint').textContent = walking
     ? {
         ground: '单击开门 · 进门左转上楼 · WASD 移动',
@@ -154,7 +188,7 @@ function updateHints() {
       }[scene.walk.level]
     : state.feature === 'overview'
       ? '拖动场景以观察住宅布局'
-      : `当前演示：${featureLabels[state.feature]}`;
+      : `当前演示 · ${state.windView ? '一楼自然通风' : state.water ? '雨水回用' : featureLabels[state.feature]}`;
 }
 
 document.querySelector('#fps').addEventListener('click', (event) => {
@@ -177,7 +211,20 @@ const navControls = document.querySelector('#nav-controls');
 const orbitTip = navControls.textContent;
 function setWalking(active) {
   if (active === scene.walk.active) return;
+  if (active && state.windView) {
+    state.windView = false;
+    renderPanel();
+  }
+  if (active) {
+    scene.setSection(null);
+    scene.setHeat(null);
+  }
   scene.setWalking(active);
+  if (!active) followResident();
+  if (!active && state.feature === 'analysis') {
+    if (state.section) scene.setSection(state.axis, state.offset);
+    else scene.setHeat(state.level, state.trail);
+  }
   updateEnergy();
   positionPins();
   orientCompass();
@@ -238,6 +285,7 @@ function safetyPanel() {
 }
 
 function panelHtml() {
+  if (state.feature === 'analysis') return analysisPanel(scene, state);
   if (state.feature === 'overview')
     return `
     <h1 class="panel-title">一栋会回应的家</h1>
@@ -268,8 +316,15 @@ function panelHtml() {
     <ul class="status-list">${status('01 安全', '报警与自动关阀')}${status('02 舒适', '日照与气流')}${status('03 绿色', '光伏与电能流')}${status('04 智慧', '场景联动')}</ul>
     <p class="info-note">三维场景为课程示意模型。数值采用可重复的简化模拟，用于解释交互关系。</p>`;
   if (state.feature === 'safety') return safetyPanel();
-  if (state.feature === 'comfort')
-    return `
+  if (state.feature === 'comfort') {
+    const tabs = options([
+      ['climate-page', '室内环境', !state.windView],
+      ['wind-page', '动态气流', state.windView, state.gasLeak],
+    ]);
+    if (state.windView) return tabs + climate.wind.panel();
+    return (
+      tabs +
+      `
     <h1 class="panel-title">采光与室内环境</h1>
     <div class="range-row"><span>模拟时间</span><strong id="hour-value">${state.hour}:00</strong></div>
     <input id="hour-slider" type="range" min="0" max="23" step="1" value="${state.hour}" aria-label="模拟时间" />
@@ -278,8 +333,16 @@ function panelHtml() {
       <li><span>窗户</span><strong id="window-status">${scene.windowStatus}</strong></li>
       <li><span>开窗气流</span><strong id="air-path">${scene.airflowOpen || scene.windowProgress > 0 ? '可见' : '隐藏'}</strong></li>
     </ul>
-    ${climate.panel()}`;
-  if (state.feature === 'green') return energyPanel(state, day);
+    ${climate.panel()}`
+    );
+  }
+  if (state.feature === 'green')
+    return (
+      options([
+        ['solar-page', '光伏储能', !state.water],
+        ['rain-page', '雨水回用', state.water],
+      ]) + (state.water ? waterPanel(scene) : energyPanel(state, day))
+    );
   const modeName = { home: '回家', away: '离家', movie: '观影' }[state.smartMode];
   return `
     <h1 class="panel-title">家庭场景模式</h1>
@@ -288,7 +351,7 @@ function panelHtml() {
     <div class="segmented"><button data-action="mode-home" class="${state.smartMode === 'home' ? 'active' : ''}" type="button">回家</button><button data-action="mode-away" class="${state.smartMode === 'away' ? 'active' : ''}" type="button">离家</button><button data-action="mode-movie" class="${state.smartMode === 'movie' ? 'active' : ''}" type="button">观影</button></div>
     <div class="section-label">设备实时状态</div>
     <ul class="status-list">${status('当前模式', modeName)}${status('客厅照明', state.smartMode === 'away' ? '关闭' : state.smartMode === 'movie' ? '柔和' : '明亮')}${status('卧室照明', state.smartMode === 'away' ? '关闭' : state.smartMode === 'movie' ? '微亮' : '开启')}${status('智能窗帘', state.smartMode === 'home' ? '打开' : '关闭')}${status('厨房照明', state.smartMode === 'home' ? '开启' : '关闭')}</ul>
-    <p class="info-note">点击客厅灯或窗帘，可查看对应设备的当前状态。</p>`;
+    ${upperPanel(scene, state)}`;
 }
 
 function updateResidentPanel() {
@@ -314,11 +377,23 @@ function updateResidentPanel() {
 
 function renderPanel() {
   document.querySelector('#panel-content').innerHTML = panelHtml();
-  if (state.feature === 'comfort') climate.paint();
+  if (state.feature === 'comfort') {
+    if (state.windView) {
+      climate.wind.dirty = true;
+      climate.wind.update(true, 0);
+    } else climate.paint();
+  }
   updateResponse();
   updateResidentPanel();
+  refreshData(scene, state);
 }
 function setFeature(feature) {
+  scene.setSection(null);
+  scene.setHeat(null);
+  state.water = false;
+  state.windView = false;
+  state.section = false;
+  scene.rain.model.raining = scene.rain.model.irrigating = false;
   state.feature = feature;
   updateEnergy();
   state.roofVisible = feature === 'overview';
@@ -329,16 +404,33 @@ function setFeature(feature) {
     .querySelectorAll('.nav-item')
     .forEach((button) => button.classList.toggle('active', button.dataset.feature === feature));
   updateHints();
-  scene.focus(feature === 'safety' && state.gasLeak ? 'evacuation' : feature);
+  if (feature === 'analysis') {
+    if (state.follow) state.level = Number(!!scene.resident && scene.resident.level !== 'ground');
+    showAnalysis();
+    return;
+  }
+  scene.focus(
+    feature === 'safety' && state.gasLeak
+      ? scene.resident && scene.resident.level !== 'ground'
+        ? 'second'
+        : 'evacuation'
+      : feature,
+  );
   positionPins();
   renderPanel();
 }
 function reset() {
   climate.metric = 'temperature';
   climate.model.reset();
+  climate.wind.reset();
   setWalking(false);
   scene.setGasLeak(false);
   scene.resident?.reset();
+  Object.assign(state, defaults);
+  scene.rain.model.reset();
+  scene.activity.model.clear();
+  scene.upperPower = undefined;
+  scene.smartMode = null;
   for (const door of scene.doors) door.reset();
   scene.renderer.shadowMap.needsUpdate = true;
   doorStatus.hidden = true;
@@ -360,13 +452,130 @@ function reset() {
     '点击家具、设备或房间，可查看其作用与状态。';
 }
 
+function showAnalysis() {
+  setWalking(false);
+  state.roofVisible = state.section;
+  scene.setRoofVisible(state.roofVisible);
+  scene.focus(state.section ? 'section' : state.level ? 'second' : 'first');
+  scene.setSection(state.section ? state.axis : null, state.offset);
+  scene.setHeat(state.section ? null : state.level, state.trail);
+  updateRoofButton();
+  renderPanel();
+}
+function followResident() {
+  if (scene.walk.active) return;
+  if (
+    state.feature === 'safety' &&
+    state.gasLeak &&
+    scene.feature === 'second' &&
+    scene.resident?.level === 'ground'
+  ) {
+    scene.focus('evacuation');
+    updateResponse();
+  }
+  if (state.feature === 'analysis' && state.follow && !state.section && scene.resident) {
+    const level = Number(scene.resident.level !== 'ground');
+    if (level !== state.level) {
+      state.level = level;
+      showAnalysis();
+    }
+  }
+}
+scene.onResidentLevel = followResident;
+function toolsAction(action) {
+  const r = scene.resident,
+    m = scene.rain.model;
+  if (state.feature === 'analysis') {
+    if (action === 'section' || action === 'activity') {
+      state.section = action === 'section';
+      if (state.section && !state.axis) {
+        state.axis = 'Z';
+        state.offset = 0;
+      }
+    } else if (action.startsWith('cut-')) {
+      state.axis = action === 'cut-off' ? null : action.slice(4);
+      state.offset = cuts[state.axis]?.[2] ?? 0;
+    } else if (action === 'daily') {
+      r.setDaily(!r.auto);
+      state.follow = true;
+    } else if (action.startsWith('go-')) {
+      r.auto = false;
+      r.go(action.slice(3));
+      state.follow = true;
+    } else if (action.startsWith('floor-')) {
+      state.level = Number(action.at(-1));
+      state.follow = false;
+    } else if (action === 'follow') state.follow = !state.follow;
+    else if (action.startsWith('rate-')) r.rate = Number(action.at(-1));
+    else if (action === 'trail') state.trail = !state.trail;
+    else if (action === 'clear') scene.activity.model.clear();
+    else return false;
+    if (state.follow && r) state.level = Number(r.level !== 'ground');
+    showAnalysis();
+    return true;
+  }
+  if (action.startsWith('upper-') || action.startsWith('door-')) {
+    setWalking(false);
+    state.roofVisible = false;
+    scene.setRoofVisible(false);
+    if (scene.feature !== 'second') scene.focus('second');
+    if (action === 'upper-light')
+      scene.setUpperLight(!(scene.upperPower ?? state.smartMode !== 'away'));
+    if (action === 'upper-curtain') scene.setUpperCurtains(!scene.upperClosed);
+    if (action.startsWith('door-')) {
+      const d = scene.doors.filter((d) => d.upper)[Number(action.at(-1))];
+      d.open = !d.open;
+      d.blocked = false;
+    }
+    updateRoofButton();
+    scene.refreshSelection();
+    renderPanel();
+    return true;
+  }
+  if (action === 'rain-page' || action === 'solar-page') {
+    setWalking(false);
+    state.water = action === 'rain-page';
+    state.roofVisible = state.water;
+    m.raining = m.irrigating = false;
+    applyState();
+    scene.focus(state.water ? 'rain' : 'green');
+    updateHints();
+  } else if (action === 'rain-toggle') m.raining = !m.raining;
+  else if (action === 'water-use') m.irrigating = !m.irrigating;
+  else if (action === 'water-reset') m.reset();
+  else return false;
+  renderPanel();
+  return true;
+}
+setInterval(() => {
+  if (document.hidden) return;
+  if (state.feature === 'analysis' && !state.section) scene.setHeat(state.level, state.trail);
+  refreshData(scene, state);
+}, 300);
 document.querySelector('#feature-nav').addEventListener('click', (event) => {
   const button = event.target.closest('[data-feature]');
   if (button) setFeature(button.dataset.feature);
 });
 document.querySelector('#panel-content').addEventListener('click', (event) => {
   const action = event.target.closest('[data-action]')?.dataset.action;
-  if (!action) return;
+  if (!action || toolsAction(action)) return;
+  if (action === 'wind-page' || action === 'climate-page') {
+    if (action === 'wind-page' && state.gasLeak) return;
+    setWalking(false);
+    state.windView = action === 'wind-page';
+    state.roofVisible = false;
+    scene.setRoofVisible(false);
+    scene.focus('comfort');
+    updateRoofButton();
+    updateHints();
+    renderPanel();
+    return;
+  }
+  if (action.startsWith('wind-')) {
+    climate.wind.action(action);
+    renderPanel();
+    return;
+  }
   if (action.startsWith('light-')) {
     state.hour = Number(action.slice(6));
     applyState();
@@ -399,7 +608,13 @@ document.querySelector('#panel-content').addEventListener('click', (event) => {
     setWalking(false);
     state.roofVisible = false;
     applyState();
-    scene.focus(state.gasLeak && action !== 'view-kitchen' ? 'evacuation' : 'safety');
+    scene.focus(
+      state.gasLeak && action !== 'view-kitchen'
+        ? scene.resident && scene.resident.level !== 'ground'
+          ? 'second'
+          : 'evacuation'
+        : 'safety',
+    );
     renderPanel();
     document.querySelector('.detail-panel').scrollTop = 0;
     return;
@@ -434,6 +649,19 @@ document.querySelector('#panel-content').addEventListener('click', (event) => {
   renderPanel();
 });
 document.querySelector('#panel-content').addEventListener('input', (event) => {
+  if (event.target.id === 'wind-speed' || event.target.id === 'wind-bearing') {
+    const key = event.target.id === 'wind-speed' ? 'speed' : 'bearing';
+    climate.wind[key] = Number(event.target.value);
+    climate.wind.dirty = true;
+    return;
+  }
+  if (event.target.id === 'cut-slider') {
+    if (scene.walk.active) setWalking(false);
+    state.offset = Number(event.target.value);
+    document.getElementById('cut-value').textContent = state.offset.toFixed(2) + ' m';
+    scene.setSection(state.axis, state.offset);
+    return;
+  }
   if (event.target.id !== 'hour-slider') return;
   state.hour = Number(event.target.value);
   applyState();

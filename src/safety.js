@@ -27,6 +27,9 @@ const maintenance = {
 };
 
 function upkeep(name) {
+  if (/移门|推拉门|隐私门/.test(name)) return '清理滑轨，定期检查滚轮和防夹功能。';
+  if (name === '雨水过滤储罐') return '清理滤芯、溢流口与沉积物，回用水仅供绿化。';
+  if (name === '主卧温湿度传感器') return '保持风口畅通，定期校准温湿度读数。';
   if (maintenance[name]) return maintenance[name];
   if (name.endsWith('门')) return '检查铰链与门把手，清理门扇转动范围。';
   if (name.includes('窗')) return '检查玻璃、窗框固定件和密封条。';

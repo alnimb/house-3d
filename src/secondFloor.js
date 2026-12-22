@@ -1,3 +1,4 @@
+import { upperDevices } from './upperDevices.js';
 import * as THREE from 'three';
 import { FLOOR, charcoal, walnut, ivory } from './modelKit.js';
 import { stair, FLOOR_Y, SLAB, OUTER_X, OUTER_Z, WALL, CEILING_Y, balcony } from './layout.js';
@@ -93,7 +94,7 @@ function buildWalls(house, kit, parent, glass) {
       const h = head - sill;
       const frame = item(
         name,
-        sill ? '二楼固定采光窗。' : '常开通道，从起居厅步行进入阳台。',
+        sill ? '二楼固定采光窗。' : '通过玻璃推拉门，从起居厅进入阳台。',
         center,
         0,
         face,
@@ -173,12 +174,25 @@ export function buildSecondFloor(house, kit) {
     depthWrite: false,
     roughness: 0.14,
   });
+  // Retain clear views through the centre of the pane, with a cool sky sheen at glancing angles.
+  glazing.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      float edge=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
+      float sky=clamp(dot(normalize(vViewPosition),normal),0.,1.);
+      outgoingLight+=vec3(.08,.15,.22)*(.65+edge)*(.18+ambientLightColor.b+sky*.36);
+      diffuseColor.a+=edge*.45;
+      #include <opaque_fragment>`,
+    );
+  };
   house.upperGlass = glazing;
   house.upperLamp = house.mat(0xffecd3, { emissive: 0xffba65 });
   buildFlight(parent, kit);
   buildWalls(house, kit, parent, glazing);
   furnishUpper(house, kit, parent);
   buildExterior(house, kit, parent, glazing);
+  upperDevices(house, kit, parent);
   kit.finish(parent);
   house.secondFloorLight = new THREE.PointLight(0xffce91, 0, 7.8, 2);
   house.secondFloorLight.position.set(-0.6, CEILING_Y - 0.52, 1.88);

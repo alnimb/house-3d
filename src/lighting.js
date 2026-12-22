@@ -83,9 +83,14 @@ export function updateLamps(house) {
   const movie = house.smartMode === 'movie';
   const dim = 1 - house.daylight;
   house.pathLamps.emissiveIntensity = 0.06 + dim * 2.6;
-  const upper = home ? 1 : movie ? 0.33 : 0;
-  house.secondFloorLight.intensity = house.secondFloor.visible ? upper * (1.2 + 16 * dim) : 0;
-  house.upperLamp.emissiveIntensity = upper * (0.12 + 2.8 * dim);
+  const upper = house.upperPower ?? (home ? 1 : movie ? 0.33 : 0);
+  house.indirect?.set(
+    house.daylight,
+    upper * (0.16 + 1.35 * dim),
+    (home ? 1 : movie ? 0.16 : 0) * (0.07 + 1.12 * dim),
+  );
+  house.secondFloorLight.intensity = house.secondFloor.visible ? upper * (0.6 + 10 * dim) : 0;
+  house.upperLamp.emissiveIntensity = upper * (0.15 + 2.1 * dim);
   house.upperGlass.emissive.setHex(0xffaa54);
   house.upperGlass.emissiveIntensity = 0.58 * upper * dim * dim;
   house.trimLamp.emissiveIntensity = 3.8 * dim * dim;
